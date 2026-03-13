@@ -24,7 +24,7 @@ export default async function DashboardPage() {
           "full_name, email, avatar_url, raw_preference_text, processed_factors, onboarding_complete",
         )
         .eq("id", user.id)
-        .single(),
+        .maybeSingle(),
       supabase
         .from("waypoints")
         .select("*")
@@ -34,22 +34,8 @@ export default async function DashboardPage() {
 
   if (profileError || !profile) {
     console.error("Failed to load profile for dashboard", profileError?.message);
-    return (
-      <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-8">
-        <Card>
-          <h1 className="text-xl font-semibold text-slate-900">We couldn&apos;t load your profile</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            An error occurred while loading your Property Scout profile. Please return to the landing
-            page and try again.
-          </p>
-          <div className="mt-4">
-            <Link href="/" className="text-sm font-medium text-blue-700 hover:text-blue-800">
-              Back to landing page
-            </Link>
-          </div>
-        </Card>
-      </main>
-    );
+    await supabase.auth.signOut();
+    redirect("/");
   }
 
   if (!profile.onboarding_complete) redirect("/onboarding/map");

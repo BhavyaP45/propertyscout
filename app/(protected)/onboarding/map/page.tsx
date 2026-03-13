@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { WaypointManager } from "@/components/map/waypoint-manager";
 import type { Waypoint } from "@/components/map/types";
@@ -17,7 +16,7 @@ export default async function OnboardingMapPage() {
     .from("profiles")
     .select("onboarding_complete")
     .eq("id", user.id)
-    .single();
+    .maybeSingle();
 
   if (profileError) {
     console.error("Failed to load profile for onboarding", profileError.message);
@@ -26,14 +25,9 @@ export default async function OnboardingMapPage() {
         <Card>
           <h1 className="text-xl font-semibold text-slate-900">We couldn&apos;t load your profile</h1>
           <p className="mt-1 text-sm text-slate-600">
-            An error occurred while loading your onboarding data. Please return to the landing page and
-            try again.
+            An error occurred while loading your onboarding data. Please go back to the landing page
+            and try signing in again.
           </p>
-          <div className="mt-4">
-            <Link href="/" className="text-sm font-medium text-blue-700 hover:text-blue-800">
-              Back to landing page
-            </Link>
-          </div>
         </Card>
       </main>
     );

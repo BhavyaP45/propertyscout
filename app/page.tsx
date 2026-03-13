@@ -10,12 +10,23 @@ export default async function Home() {
   } = await supabase.auth.getUser();
 
   if (user) {
-    const { data: profile } = await supabase
+    const { data: profile, error: profileError } = await supabase
       .from("profiles")
       .select("onboarding_complete")
       .eq("id", user.id)
-      .single();
-    if (profile?.onboarding_complete) redirect("/dashboard");
+      .maybeSingle();
+
+    if (profileError) {
+      console.error("Failed to load profile on landing page", profileError.message);
+      // If we have a valid auth session but no profile row yet, treat this as
+      // an incomplete onboarding state and send the user into the wizard.
+      redirect("/onboarding/map");
+    }
+
+    if (profile?.onboarding_complete) {
+      redirect("/dashboard");
+    }
+
     redirect("/onboarding/map");
   }
 
