@@ -1,0 +1,61 @@
+"use client";
+
+import { PLACE_TYPE_OPTIONS, Waypoint } from "@/components/map/types";
+import { Button } from "@/components/ui/button";
+
+type Props = {
+  waypoints: Waypoint[];
+  onUpdate: (id: string, update: Partial<Waypoint>) => void;
+  onDelete: (id: string) => void;
+};
+
+export function WaypointPanel({ waypoints, onUpdate, onDelete }: Props) {
+  return (
+    <div className="space-y-3">
+      {waypoints.map((waypoint) => (
+        <div key={waypoint.id} className="rounded-lg border border-slate-200 bg-white p-3">
+          <div className="space-y-2">
+            <input
+              value={waypoint.label}
+              onChange={(event) => onUpdate(waypoint.id, { label: event.target.value })}
+              className="w-full rounded border border-slate-300 px-2 py-1 text-sm"
+              placeholder="Label"
+            />
+            <p className="text-xs text-slate-500">{waypoint.address}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={waypoint.place_type}
+                onChange={(event) => onUpdate(waypoint.id, { place_type: event.target.value as Waypoint["place_type"] })}
+                className="rounded border border-slate-300 px-2 py-1 text-sm"
+              >
+                {PLACE_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-2">
+                <input
+                  type="range"
+                  min={1}
+                  max={5}
+                  value={waypoint.priority}
+                  className="w-full"
+                  onChange={(event) =>
+                    onUpdate(waypoint.id, {
+                      priority: Number(event.target.value),
+                    })
+                  }
+                />
+                <span className="text-xs text-slate-600">{waypoint.priority}</span>
+              </div>
+            </div>
+            <Button variant="ghost" className="text-rose-600" onClick={() => onDelete(waypoint.id)}>
+              Delete
+            </Button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
