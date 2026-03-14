@@ -4,16 +4,13 @@ import { updateSession } from "@/lib/supabase/middleware";
 const protectedRoutes = ["/dashboard", "/onboarding"];
 
 export async function middleware(request: NextRequest) {
-  const response = await updateSession(request);
+  const { response, user } = await updateSession(request);
   const pathname = request.nextUrl.pathname;
 
   const isProtected = protectedRoutes.some((route) => pathname.startsWith(route));
   if (!isProtected) return response;
 
-  const hasSession = request.cookies
-    .getAll()
-    .some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("auth-token"));
-  if (!hasSession) {
+  if (!user) {
     return NextResponse.redirect(new URL("/", request.url));
   }
 

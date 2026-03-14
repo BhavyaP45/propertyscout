@@ -3,7 +3,7 @@
 import "mapbox-gl/dist/mapbox-gl.css";
 import mapboxgl, { Marker } from "mapbox-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Waypoint } from "@/components/map/types";
+import { LocalWaypoint } from "@/components/map/types";
 import { Button } from "@/components/ui/button";
 
 type GeocodeFeature = {
@@ -14,14 +14,9 @@ type GeocodeFeature = {
 };
 
 type Props = {
-  waypoints: Waypoint[];
+  waypoints: LocalWaypoint[];
   canAddMore: boolean;
-  onCreate: (input: {
-    label: string;
-    address: string;
-    lat: number;
-    lng: number;
-  }) => void;
+  onCreate: (input: LocalWaypoint) => void;
   onDrag: (id: string, lat: number, lng: number) => void;
 };
 
@@ -31,9 +26,20 @@ export function WaypointMap({ waypoints, canAddMore, onCreate, onDrag }: Props) 
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const markerMapRef = useRef<Record<string, Marker>>({});
+  const canAddMoreRef = useRef(canAddMore);
+  const onCreateRef = useRef(onCreate);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GeocodeFeature[]>([]);
   const [selected, setSelected] = useState<GeocodeFeature | null>(null);
+  const [isResolvingClick, setIsResolvingClick] = useState(false);
+
+  useEffect(() => {
+    canAddMoreRef.current = canAddMore;
+  }, [canAddMore]);
+
+  useEffect(() => {
+    onCreateRef.current = onCreate;
+  }, [onCreate]);
 
   useEffect(() => {
     mapboxgl.accessToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? "";
@@ -43,12 +49,65 @@ export function WaypointMap({ waypoints, canAddMore, onCreate, onDrag }: Props) 
     if (!containerRef.current || mapRef.current) return;
     if (!mapboxgl.accessToken) return;
 
-    mapRef.current = new mapboxgl.Map({
+    const map = new mapboxgl.Map({
       container: containerRef.current,
       style: "mapbox://styles/mapbox/streets-v12",
       center: defaultCenter,
       zoom: 9,
     });
+    map.getCanvas().style.cursor = "crosshair";
+
+    const handleMapClick = async (event: mapboxgl.MapMouseEvent) => {
+      if (!canAddMoreRef.current) return;
+      const lng = event.lngLat.lng;
+      const lat = event.lngLat.lat;
+
+      setIsResolvingClick(true);
+      const loadingMarker = new mapboxgl.Marker({ color: "#94a3b8" })
+        .setLngLat([lng, lat])
+        .addTo(map);
+
+      try {
+        const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${lng},${lat}.json?access_token=${mapboxgl.accessToken}&limit=1`;
+        const response = await fetch(url);
+        const data = (await response.json()) as { features?: Array<{ place_name?: string }> };
+        const fallbackAddress = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        const address = data.features?.[0]?.place_name ?? fallbackAddress;
+
+        onCreateRef.current({
+          id: crypto.randomUUID(),
+          label: "Waypoint",
+          address,
+          lat,
+          lng,
+          place_type: "other",
+          priority: 3,
+        });
+      } catch {
+        onCreateRef.current({
+          id: crypto.randomUUID(),
+          label: "Waypoint",
+          address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+          lat,
+          lng,
+          place_type: "other",
+          priority: 3,
+        });
+      } finally {
+        loadingMarker.remove();
+        setIsResolvingClick(false);
+      }
+    };
+
+    map.on("click", handleMapClick);
+    mapRef.current = map;
+
+    return () => {
+      map.off("click", handleMapClick);
+      map.remove();
+      mapRef.current = null;
+      markerMapRef.current = {};
+    };
   }, []);
 
   useEffect(() => {
@@ -138,10 +197,13 @@ export function WaypointMap({ waypoints, canAddMore, onCreate, onDrag }: Props) 
             onClick={() => {
               if (!selected) return;
               onCreate({
+                id: crypto.randomUUID(),
                 label: selected.text || "Waypoint",
                 address: selected.place_name,
                 lng: selected.center[0],
                 lat: selected.center[1],
+                place_type: "other",
+                priority: 3,
               });
               setSelected(null);
               setQuery("");
@@ -152,6 +214,9 @@ export function WaypointMap({ waypoints, canAddMore, onCreate, onDrag }: Props) 
         </div>
       </div>
       <div ref={containerRef} className="h-[65vh] w-full rounded-lg border border-slate-200" />
+      {isResolvingClick ? (
+        <p className="text-xs text-slate-500">Resolving address for clicked location...</p>
+      ) : null}
     </div>
   );
 }

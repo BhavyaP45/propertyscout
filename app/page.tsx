@@ -18,8 +18,6 @@ export default async function Home() {
 
     if (profileError) {
       console.error("Failed to load profile on landing page", profileError.message);
-      // If we have a valid auth session but no profile row yet, treat this as
-      // an incomplete onboarding state and send the user into the wizard.
       redirect("/onboarding/map");
     }
 

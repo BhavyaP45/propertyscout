@@ -1,11 +1,11 @@
 "use client";
 
-import { PLACE_TYPE_OPTIONS, Waypoint } from "@/components/map/types";
+import { LocalWaypoint, PLACE_TYPE_OPTIONS } from "@/components/map/types";
 import { Button } from "@/components/ui/button";
 
 type Props = {
-  waypoints: Waypoint[];
-  onUpdate: (id: string, update: Partial<Waypoint>) => void;
+  waypoints: LocalWaypoint[];
+  onUpdate: (id: string, update: Partial<LocalWaypoint>) => void;
   onDelete: (id: string) => void;
 };
 
@@ -25,7 +25,9 @@ export function WaypointPanel({ waypoints, onUpdate, onDelete }: Props) {
             <div className="grid grid-cols-2 gap-2">
               <select
                 value={waypoint.place_type}
-                onChange={(event) => onUpdate(waypoint.id, { place_type: event.target.value as Waypoint["place_type"] })}
+                onChange={(event) =>
+                  onUpdate(waypoint.id, { place_type: event.target.value as LocalWaypoint["place_type"] })
+                }
                 className="rounded border border-slate-300 px-2 py-1 text-sm"
               >
                 {PLACE_TYPE_OPTIONS.map((option) => (
