@@ -20,6 +20,11 @@ type Props = {
   onSuccess?: string;
 };
 
+const getDefaultLabel = (address: string): string => {
+  const street = address.split(",")[0]?.trim() ?? "";
+  return street || "Unnamed";
+};
+
 export function WaypointManager({
   initialWaypoints,
   mode = "onboarding",
@@ -65,7 +70,7 @@ export function WaypointManager({
         },
         body: JSON.stringify({
           waypoints: waypoints.map((waypoint) => ({
-            label: waypoint.label.trim() || "Unnamed",
+            label: waypoint.label.trim() || getDefaultLabel(waypoint.address),
             address: waypoint.address,
             lat: waypoint.lat,
             lng: waypoint.lng,
