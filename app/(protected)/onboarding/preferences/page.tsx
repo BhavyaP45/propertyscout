@@ -13,7 +13,7 @@ export default async function PreferencesPage() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("raw_preference_text, onboarding_complete")
+    .select("raw_preference_text, preference_tags, onboarding_complete")
     .eq("id", user.id)
     .single();
 
@@ -28,7 +28,10 @@ export default async function PreferencesPage() {
         </p>
       </Card>
       <Card>
-        <PreferencesForm defaultText={profile?.raw_preference_text ?? ""} />
+        <PreferencesForm
+          defaultText={profile?.raw_preference_text ?? ""}
+          defaultTags={profile?.preference_tags ?? []}
+        />
       </Card>
     </main>
   );

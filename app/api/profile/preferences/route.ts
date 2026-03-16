@@ -20,6 +20,7 @@ export async function PATCH(request: Request) {
     .from("profiles")
     .update({
       raw_preference_text: parsed.data.raw_preference_text,
+      preference_tags: parsed.data.preference_tags,
       onboarding_complete: true,
     })
     .eq("id", user.id);

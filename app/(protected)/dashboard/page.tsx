@@ -8,7 +8,11 @@ import type { Waypoint } from "@/components/map/types";
 import { Card } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams?: { [key: string]: string | string[] | undefined };
+}) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -21,7 +25,7 @@ export default async function DashboardPage() {
       supabase
         .from("profiles")
         .select(
-          "full_name, email, avatar_url, raw_preference_text, processed_factors, onboarding_complete",
+          "full_name, email, avatar_url, raw_preference_text, preference_tags, processed_factors, onboarding_complete",
         )
         .eq("id", user.id)
         .maybeSingle(),
@@ -45,9 +49,15 @@ export default async function DashboardPage() {
   }
 
   const userWaypoints = (waypoints ?? []) as Waypoint[];
+  const waypointSaveSuccess = searchParams?.waypointsSaved === "1";
 
   return (
     <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
+      {waypointSaveSuccess ? (
+        <Card className="border-emerald-200 bg-emerald-50 text-emerald-900">
+          <p className="text-sm font-medium">Waypoints updated successfully.</p>
+        </Card>
+      ) : null}
       <Card className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           {profile.avatar_url ? (
@@ -72,7 +82,10 @@ export default async function DashboardPage() {
       <Card className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-slate-900">Waypoints</h2>
-          <Link href="/onboarding/map" className="text-sm font-medium text-blue-700 hover:text-blue-800">
+          <Link
+            href="/dashboard/waypoints"
+            className="text-sm font-medium text-blue-700 hover:text-blue-800"
+          >
             Open map editor
           </Link>
         </div>
@@ -83,6 +96,7 @@ export default async function DashboardPage() {
         <h2 className="text-lg font-semibold text-slate-900">Preferences</h2>
         <PreferencesSummary
           rawPreferenceText={profile.raw_preference_text}
+          preferenceTags={profile.preference_tags}
           processedFactors={profile.processed_factors}
         />
       </Card>

@@ -9,9 +9,11 @@ const SUGGESTIONS = [
 ];
 
 export function SuggestionChips({
-  onAppend,
+  selectedTags,
+  onToggle,
 }: {
-  onAppend: (text: string) => void;
+  selectedTags: string[];
+  onToggle: (tag: string) => void;
 }) {
   return (
     <div className="flex flex-wrap gap-2">
@@ -19,8 +21,12 @@ export function SuggestionChips({
         <button
           key={chip}
           type="button"
-          className="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm text-slate-700 hover:bg-slate-100"
-          onClick={() => onAppend(chip)}
+          className={
+            selectedTags.includes(chip)
+              ? "rounded-full border border-blue-700 bg-blue-700 px-3 py-1 text-sm text-white"
+              : "rounded-full border border-slate-300 bg-white px-3 py-1 text-sm text-slate-700 hover:bg-slate-100"
+          }
+          onClick={() => onToggle(chip)}
         >
           {chip}
         </button>

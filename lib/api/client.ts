@@ -40,11 +40,11 @@ export const apiClient = {
       throw new Error(body.error ?? "Request failed");
     }
   },
-  updatePreferences: async (raw_preference_text: string) => {
+  updatePreferences: async (payload: { raw_preference_text: string; preference_tags: string[] }) => {
     const response = await fetch("/api/profile/preferences", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ raw_preference_text }),
+      body: JSON.stringify(payload),
     });
     return parseJson<{ success: true }>(response);
   },

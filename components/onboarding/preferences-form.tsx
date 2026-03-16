@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { apiClient } from "@/lib/api/client";
 import { preferencesSchema } from "@/lib/validations/preferences.schema";
@@ -15,17 +16,25 @@ type FormValues = z.infer<typeof preferencesSchema>;
 const placeholder =
   "Describe what matters to you in a home and neighbourhood. For example: I need to be close to green space, prefer quiet residential streets, work from home so a dedicated office space is important...";
 
-export function PreferencesForm({ defaultText = "" }: { defaultText?: string }) {
+export function PreferencesForm({
+  defaultText = "",
+  defaultTags = [],
+}: {
+  defaultText?: string;
+  defaultTags?: string[];
+}) {
   const router = useRouter();
+  const [selectedTags, setSelectedTags] = useState<string[]>(defaultTags);
   const form = useForm<FormValues>({
     resolver: zodResolver(preferencesSchema),
     defaultValues: {
       raw_preference_text: defaultText,
+      preference_tags: defaultTags,
     },
   });
 
   const mutation = useMutation({
-    mutationFn: async (value: string) => apiClient.updatePreferences(value),
+    mutationFn: async (payload: FormValues) => apiClient.updatePreferences(payload),
     onSuccess: () => {
       router.push("/dashboard");
       router.refresh();
@@ -34,15 +43,22 @@ export function PreferencesForm({ defaultText = "" }: { defaultText?: string }) 
 
   const value = form.watch("raw_preference_text") ?? "";
 
-  const onSubmit = form.handleSubmit(async (data) => {
-    await mutation.mutateAsync(data.raw_preference_text);
-  });
-
-  const appendChip = (chip: string) => {
-    const current = form.getValues("raw_preference_text") ?? "";
-    const next = current.trim().length > 0 ? `${current.trim()}, ${chip}` : chip;
-    form.setValue("raw_preference_text", next, { shouldValidate: true, shouldDirty: true });
+  const toggleTag = (tag: string) => {
+    setSelectedTags((previous) => {
+      const next = previous.includes(tag)
+        ? previous.filter((existingTag) => existingTag !== tag)
+        : [...previous, tag];
+      form.setValue("preference_tags", next, { shouldValidate: true, shouldDirty: true });
+      return next;
+    });
   };
+
+  const onSubmit = form.handleSubmit(async (data) => {
+    await mutation.mutateAsync({
+      raw_preference_text: data.raw_preference_text,
+      preference_tags: selectedTags,
+    });
+  });
 
   return (
     <form className="space-y-4" onSubmit={onSubmit}>
@@ -57,7 +73,7 @@ export function PreferencesForm({ defaultText = "" }: { defaultText?: string }) 
           {...form.register("raw_preference_text")}
         />
         <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
-          <p>Minimum 50 characters, soft maximum 1000.</p>
+          <p>Optional. Up to 1000 characters.</p>
           <p>{value.length}/1000</p>
         </div>
         {form.formState.errors.raw_preference_text ? (
@@ -67,7 +83,7 @@ export function PreferencesForm({ defaultText = "" }: { defaultText?: string }) 
         ) : null}
       </div>
 
-      <SuggestionChips onAppend={appendChip} />
+      <SuggestionChips selectedTags={selectedTags} onToggle={toggleTag} />
 
       <Button type="submit" disabled={mutation.isPending}>
         {mutation.isPending ? "Saving..." : "Finish Setup"}

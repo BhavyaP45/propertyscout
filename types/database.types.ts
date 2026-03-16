@@ -16,6 +16,7 @@ export type Database = {
           full_name: string | null;
           avatar_url: string | null;
           onboarding_complete: boolean;
+          preference_tags: string[];
           raw_preference_text: string | null;
           processed_factors: Json | null;
           created_at: string;
@@ -27,6 +28,7 @@ export type Database = {
           full_name?: string | null;
           avatar_url?: string | null;
           onboarding_complete?: boolean;
+          preference_tags?: string[];
           raw_preference_text?: string | null;
           processed_factors?: Json | null;
           created_at?: string;
@@ -37,6 +39,7 @@ export type Database = {
           full_name?: string | null;
           avatar_url?: string | null;
           onboarding_complete?: boolean;
+          preference_tags?: string[];
           raw_preference_text?: string | null;
           processed_factors?: Json | null;
           updated_at?: string;

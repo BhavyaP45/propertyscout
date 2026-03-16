@@ -2,7 +2,7 @@
 
 import "mapbox-gl/dist/mapbox-gl.css";
 import mapboxgl, { Marker } from "mapbox-gl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LocalWaypoint } from "@/components/map/types";
 import { Button } from "@/components/ui/button";
 
@@ -41,6 +41,55 @@ export function WaypointMap({ waypoints, canAddMore, onCreate, onDrag }: Props) 
     onCreateRef.current = onCreate;
   }, [onCreate]);
 
+  const handleMapClick = useCallback(async (event: mapboxgl.MapMouseEvent) => {
+    if (!canAddMoreRef.current) return;
+    const map = mapRef.current;
+    if (!map) return;
+
+    const lng = event.lngLat.lng;
+    const lat = event.lngLat.lat;
+    const fallbackAddress = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+
+    setIsResolvingClick(true);
+    const loadingMarker = new mapboxgl.Marker({ color: "#94a3b8" })
+      .setLngLat([lng, lat])
+      .addTo(map);
+
+    try {
+      const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${lng},${lat}.json?access_token=${mapboxgl.accessToken}&limit=1`;
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error("Reverse geocode request failed");
+      }
+
+      const data = (await response.json()) as { features?: Array<{ place_name?: string }> };
+      const address = data.features?.[0]?.place_name ?? fallbackAddress;
+
+      onCreateRef.current({
+        id: crypto.randomUUID(),
+        label: "",
+        address,
+        lat,
+        lng,
+        place_type: "other",
+        priority: 3,
+      });
+    } catch {
+      onCreateRef.current({
+        id: crypto.randomUUID(),
+        label: "",
+        address: fallbackAddress,
+        lat,
+        lng,
+        place_type: "other",
+        priority: 3,
+      });
+    } finally {
+      loadingMarker.remove();
+      setIsResolvingClick(false);
+    }
+  }, []);
+
   useEffect(() => {
     mapboxgl.accessToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? "";
   }, []);
@@ -55,51 +104,10 @@ export function WaypointMap({ waypoints, canAddMore, onCreate, onDrag }: Props) 
       center: defaultCenter,
       zoom: 9,
     });
-    map.getCanvas().style.cursor = "crosshair";
-
-    const handleMapClick = async (event: mapboxgl.MapMouseEvent) => {
-      if (!canAddMoreRef.current) return;
-      const lng = event.lngLat.lng;
-      const lat = event.lngLat.lat;
-
-      setIsResolvingClick(true);
-      const loadingMarker = new mapboxgl.Marker({ color: "#94a3b8" })
-        .setLngLat([lng, lat])
-        .addTo(map);
-
-      try {
-        const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${lng},${lat}.json?access_token=${mapboxgl.accessToken}&limit=1`;
-        const response = await fetch(url);
-        const data = (await response.json()) as { features?: Array<{ place_name?: string }> };
-        const fallbackAddress = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-        const address = data.features?.[0]?.place_name ?? fallbackAddress;
-
-        onCreateRef.current({
-          id: crypto.randomUUID(),
-          label: "Waypoint",
-          address,
-          lat,
-          lng,
-          place_type: "other",
-          priority: 3,
-        });
-      } catch {
-        onCreateRef.current({
-          id: crypto.randomUUID(),
-          label: "Waypoint",
-          address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
-          lat,
-          lng,
-          place_type: "other",
-          priority: 3,
-        });
-      } finally {
-        loadingMarker.remove();
-        setIsResolvingClick(false);
-      }
-    };
-
-    map.on("click", handleMapClick);
+    map.on("load", () => {
+      map.on("click", handleMapClick);
+      map.getCanvas().style.cursor = "crosshair";
+    });
     mapRef.current = map;
 
     return () => {
@@ -108,7 +116,7 @@ export function WaypointMap({ waypoints, canAddMore, onCreate, onDrag }: Props) 
       mapRef.current = null;
       markerMapRef.current = {};
     };
-  }, []);
+  }, [handleMapClick]);
 
   useEffect(() => {
     const map = mapRef.current;

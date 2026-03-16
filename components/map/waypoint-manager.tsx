@@ -12,7 +12,19 @@ const WaypointMap = dynamic(
   { ssr: false },
 );
 
-export function WaypointManager({ initialWaypoints }: { initialWaypoints: Waypoint[] }) {
+type Mode = "onboarding" | "edit";
+
+type Props = {
+  initialWaypoints: Waypoint[];
+  mode?: Mode;
+  onSuccess?: string;
+};
+
+export function WaypointManager({
+  initialWaypoints,
+  mode = "onboarding",
+  onSuccess,
+}: Props) {
   const router = useRouter();
   const [waypoints, setWaypoints] = useState<LocalWaypoint[]>(
     initialWaypoints.map((waypoint) => ({
@@ -27,6 +39,8 @@ export function WaypointManager({ initialWaypoints }: { initialWaypoints: Waypoi
   );
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const redirectTarget = onSuccess ?? (mode === "edit" ? "/dashboard?waypointsSaved=1" : "/onboarding/preferences");
+  const ctaLabel = mode === "edit" ? "Save Changes" : "Save & Continue";
 
   const updateWaypoint = (id: string, update: Partial<LocalWaypoint>) => {
     setWaypoints((previous) =>
@@ -71,7 +85,7 @@ export function WaypointManager({ initialWaypoints }: { initialWaypoints: Waypoi
         throw new Error("Waypoint save verification failed. Please try again.");
       }
 
-      router.push("/onboarding/preferences");
+      router.push(redirectTarget);
       router.refresh();
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "Something went wrong. Please try again.");
@@ -90,7 +104,8 @@ export function WaypointManager({ initialWaypoints }: { initialWaypoints: Waypoi
       />
       <div className="space-y-3">
         <p className="text-sm text-slate-600">
-          Add up to 10 waypoints. At least one waypoint is required to continue.
+          Add up to 10 waypoints.
+          {mode === "onboarding" ? " At least one waypoint is required to continue." : ""}
         </p>
         <WaypointPanel
           waypoints={waypoints}
@@ -102,7 +117,7 @@ export function WaypointManager({ initialWaypoints }: { initialWaypoints: Waypoi
           disabled={waypoints.length < 1 || isSaving}
           onClick={handleConfirm}
         >
-          {isSaving ? "Saving..." : "Confirm & Save"}
+          {isSaving ? "Saving..." : ctaLabel}
         </Button>
       </div>
     </div>
