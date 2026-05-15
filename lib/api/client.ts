@@ -6,8 +6,10 @@ type WaypointUpdate = Database["public"]["Tables"]["waypoints"]["Update"];
 
 async function parseJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    const body = await response.json().catch(() => ({ error: "Request failed" }));
-    throw new Error(body.error ?? "Request failed");
+    const body = await response
+      .json()
+      .catch(() => ({ error: "Request failed", message: "Request failed" }));
+    throw new Error(body.message ?? body.error ?? "Request failed");
   }
   return response.json() as Promise<T>;
 }

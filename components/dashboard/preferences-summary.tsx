@@ -54,6 +54,9 @@ export function PreferencesSummary({ rawPreferenceText, processedFactors, prefer
               Cancel
             </Button>
           </div>
+          {mutation.error ? (
+            <p className="text-sm text-rose-600">{mutation.error.message}</p>
+          ) : null}
         </div>
       ) : (
         <div className="space-y-2">

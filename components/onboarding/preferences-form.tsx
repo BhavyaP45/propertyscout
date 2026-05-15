@@ -88,6 +88,9 @@ export function PreferencesForm({
       <Button type="submit" disabled={mutation.isPending}>
         {mutation.isPending ? "Saving..." : "Finish Setup"}
       </Button>
+      {mutation.error ? (
+        <p className="text-sm text-rose-600">{mutation.error.message}</p>
+      ) : null}
     </form>
   );
 }
