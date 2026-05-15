@@ -2,8 +2,12 @@ import { useEffect, useState } from "react";
 
 type AuthState = "loading" | "authenticated" | "unauthenticated";
 
-const WEB_APP_URL = "http://localhost:3000";
-const DASHBOARD_URL = "http://localhost:3000/dashboard";
+const WEB_APP_BASE_URL = import.meta.env.WXT_PUBLIC_WEB_APP_URL ?? "http://localhost:3000";
+
+const buildWebAppUrl = (path: string) => new URL(path, WEB_APP_BASE_URL).toString();
+
+const WEB_APP_URL = buildWebAppUrl("/onboarding/map");
+const DASHBOARD_URL = buildWebAppUrl("/dashboard");
 
 export function PopupStatus() {
   const [authState, setAuthState] = useState<AuthState>("loading");

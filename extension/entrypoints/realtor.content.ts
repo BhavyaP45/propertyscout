@@ -1,8 +1,168 @@
+import { createElement } from "react";
 import { defineContentScript } from "wxt/utils/define-content-script";
+import { createRoot, type Root } from "react-dom/client";
+import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
+import { DebugPanel } from "../components/DebugPanel";
+import { RealtorListingExtractor, type ExtractionDiagnostics } from "../lib/extract";
+import type { ListingData } from "../types/listing";
+import "../assets/realtor-ui.css";
+
+const DEBUG_HOST_ID = "property-scout-debug-pane-host";
+const DEBUG_HOST_SELECTOR = `[data-property-scout-pane="debug"]`;
+const REFRESH_DEBOUNCE_MS = 180;
 
 export default defineContentScript({
   matches: ["*://*.realtor.ca/*"],
-  async main() {
+  runAt: "document_start",
+  cssInjectionMode: "ui",
+  async main(ctx) {
     console.log("[PropertyScout] Content script loaded on realtor.ca");
+
+    const extractor = new RealtorListingExtractor();
+    extractor.start();
+
+    let root: Root | null = null;
+    let listings: ListingData[] = extractor.getListings();
+    let diagnostics: ExtractionDiagnostics = extractor.getDiagnostics();
+    let lastPathname = window.location.pathname;
+    let lastSearch = window.location.search;
+    let lastHash = window.location.hash;
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const rerender = () => {
+      if (!root) return;
+      root.render(
+        createElement(DebugPanel, {
+          listings,
+          diagnostics,
+          onRefresh: () => {
+            runRefresh("manual");
+          },
+        }),
+      );
+    };
+
+    const runRefresh = (reason: string) => {
+      const refreshResult = extractor.refreshFromDomWithDiagnostics();
+      listings = refreshResult.listings;
+      diagnostics = refreshResult.diagnostics;
+      rerender();
+      console.debug("[PropertyScout] Debug pane refreshed", {
+        reason,
+        listingCount: listings.length,
+        pageType: diagnostics.pageType,
+        sourceCounts: diagnostics.sourceCounts,
+      });
+    };
+
+    const scheduleRefresh = (reason: string) => {
+      if (refreshTimer) {
+        clearTimeout(refreshTimer);
+      }
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        runRefresh(reason);
+      }, REFRESH_DEBOUNCE_MS);
+    };
+
+    const removeStaleHosts = () => {
+      const staleHosts = [...document.querySelectorAll<HTMLElement>(DEBUG_HOST_SELECTOR)];
+      if (!staleHosts.length) return;
+
+      for (const host of staleHosts) {
+        host.remove();
+      }
+      console.info("[PropertyScout] Removed stale debug pane host(s)", {
+        count: staleHosts.length,
+      });
+    };
+
+    removeStaleHosts();
+
+    const ui = await createShadowRootUi(ctx, {
+      name: "property-scout-debug-panel",
+      position: "inline",
+      anchor: "html",
+      append: "last",
+      css: `
+        .ps-wrap { width: 72px; pointer-events: auto; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+        .ps-badge { border: 1px solid #334155; background: rgba(15, 23, 42, 0.92); color: #f8fafc; border-radius: 999px; padding: 8px 12px; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 8px 18px rgba(0,0,0,.35); }
+        .ps-panel { margin-top: 8px; width: 350px; max-height: 70vh; overflow-y: auto; border: 1px solid #334155; border-radius: 10px; background: rgba(2, 6, 23, 0.93); color: #f8fafc; padding: 12px; box-shadow: 0 18px 30px rgba(0,0,0,.45); }
+        .ps-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; font-size: 12px; font-weight: 600; }
+        .ps-meta { margin: 3px 0 0; color: #cbd5e1; font-size: 11px; font-weight: 500; }
+        .ps-refresh { border: none; border-radius: 6px; background: #0e7490; color: #ecfeff; padding: 4px 8px; font-size: 11px; cursor: pointer; }
+        .ps-diagnostics { margin-bottom: 10px; border: 1px solid #334155; border-radius: 8px; padding: 8px; background: rgba(15, 23, 42, 0.55); }
+        .ps-diag-title { margin: 0 0 6px; color: #bae6fd; font-size: 11px; font-weight: 700; }
+        .ps-diag-grid { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; font-size: 11px; color: #e2e8f0; }
+        .ps-list { display: grid; gap: 8px; }
+        .ps-card { border: 1px solid #334155; background: rgba(15, 23, 42, 0.75); border-radius: 8px; padding: 8px; }
+        .ps-card-title { margin-bottom: 8px; font-size: 11px; font-weight: 700; color: #67e8f9; }
+        .ps-grid { display: grid; gap: 4px; }
+        .ps-row { display: grid; grid-template-columns: 95px 1fr; gap: 8px; }
+        .ps-key { color: #94a3b8; }
+        .ps-val { color: #f8fafc; word-break: break-word; display: flex; flex-direction: column; gap: 2px; }
+        .ps-source { color: #7dd3fc; font-size: 10px; opacity: 0.85; font-style: italic; }
+        .ps-null { color: #fbbf24; }
+        .ps-empty { border: 1px solid #334155; background: rgba(15, 23, 42, 0.75); border-radius: 8px; padding: 8px; color: #cbd5e1; }
+      `,
+      onMount: (container, _shadow, shadowHost) => {
+        shadowHost.id = DEBUG_HOST_ID;
+        shadowHost.dataset.propertyScoutPane = "debug";
+        shadowHost.style.position = "fixed";
+        shadowHost.style.right = "14px";
+        shadowHost.style.bottom = "14px";
+        shadowHost.style.zIndex = "2147483647";
+        shadowHost.style.pointerEvents = "none";
+
+        const mountNode = document.createElement("div");
+        mountNode.style.pointerEvents = "auto";
+        container.appendChild(mountNode);
+        root?.unmount();
+        root = createRoot(mountNode);
+        runRefresh("mount");
+        console.info("[PropertyScout] Debug panel mounted");
+        return root;
+      },
+      onRemove: (mountedRoot) => {
+        mountedRoot?.unmount();
+        root = null;
+        console.info("[PropertyScout] Debug panel unmounted");
+      },
+    });
+
+    ui.autoMount();
+    runRefresh("initial");
+
+    const observer = new MutationObserver(() => {
+      scheduleRefresh("mutation");
+
+      if (
+        window.location.pathname !== lastPathname ||
+        window.location.search !== lastSearch ||
+        window.location.hash !== lastHash
+      ) {
+        lastPathname = window.location.pathname;
+        lastSearch = window.location.search;
+        lastHash = window.location.hash;
+        ui.autoMount();
+        scheduleRefresh("route-change");
+      }
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+
+    const handlePopState = () => scheduleRefresh("popstate");
+    const handleHashChange = () => scheduleRefresh("hashchange");
+    window.addEventListener("popstate", handlePopState);
+    window.addEventListener("hashchange", handleHashChange);
+
+    window.addEventListener("beforeunload", () => {
+      if (refreshTimer) {
+        clearTimeout(refreshTimer);
+        refreshTimer = null;
+      }
+      observer.disconnect();
+      window.removeEventListener("popstate", handlePopState);
+      window.removeEventListener("hashchange", handleHashChange);
+    });
   },
 });

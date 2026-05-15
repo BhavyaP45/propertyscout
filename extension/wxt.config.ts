@@ -9,7 +9,7 @@ export default defineConfig({
     permissions: ["storage"],
     host_permissions: ["*://*.realtor.ca/*"],
     externally_connectable: {
-      matches: ["http://localhost:3000/*"],
+      matches: ["http://localhost:3000/*", "http://localhost:3001/*"],
     },
   },
 });
