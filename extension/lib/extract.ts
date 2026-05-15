@@ -30,6 +30,10 @@ const DETAIL_DESCRIPTION_SELECTORS = [
   'meta[name="description"]',
 ];
 
+const DEFAULT_GEOCODER_URL = "https://photon.komoot.io/api";
+const GEOCODER_URL = import.meta.env.WXT_PUBLIC_GEOCODER_URL ?? DEFAULT_GEOCODER_URL;
+const GEOCODER_REQUEST_GAP_MS = 1200;
+
 type ListingListener = (listings: ListingData[]) => void;
 type ListingField = keyof ListingData;
 type ListingSource = "card" | "detail" | "jsonld" | "inline";
@@ -62,6 +66,14 @@ export type ExtractionDiagnostics = {
     jsonLdScripts: number;
     inlineScriptsScanned: number;
   };
+  geocoding: {
+    attempted: number;
+    succeeded: number;
+    failed: number;
+    cachedHits: number;
+    cachedMisses: number;
+    inFlight: number;
+  };
   listingFieldSources: ListingFieldSourcesByKey;
 };
 
@@ -90,6 +102,14 @@ const EMPTY_DIAGNOSTICS: ExtractionDiagnostics = {
     jsonLdScripts: 0,
     inlineScriptsScanned: 0,
   },
+  geocoding: {
+    attempted: 0,
+    succeeded: 0,
+    failed: 0,
+    cachedHits: 0,
+    cachedMisses: 0,
+    inFlight: 0,
+  },
   listingFieldSources: {},
 };
 
@@ -103,7 +123,11 @@ const SOURCE_PRIORITY: Record<ListingSource, number> = {
 export class RealtorListingExtractor {
   private readonly listings = new Map<string, ListingData>();
   private readonly listeners = new Set<ListingListener>();
+  private readonly geocodeCache = new Map<string, { lat: number; lng: number } | null>();
   private diagnostics: ExtractionDiagnostics = EMPTY_DIAGNOSTICS;
+  private geocodeQueue: Promise<void> = Promise.resolve();
+  private lastGeocodeAt = 0;
+  private refreshGeneration = 0;
   private started = false;
 
   start(): void {
@@ -136,18 +160,154 @@ export class RealtorListingExtractor {
   } {
     const extraction = extractListingsFromDom();
     this.diagnostics = extraction.diagnostics;
+    this.refreshGeneration += 1;
     this.listings.clear();
 
     for (const listing of extraction.listings) {
-      const key = listing.mlsNumber?.trim() || listing.address.trim().toLowerCase();
+      const key = listingKey(listing);
+      if (!key) continue;
       this.listings.set(key, listing);
     }
 
     const snapshot = this.getListings();
+    this.notifyListeners(snapshot);
+    this.ensureGeocodedListings(snapshot, this.refreshGeneration);
+    return { listings: snapshot, diagnostics: this.diagnostics };
+  }
+
+  private notifyListeners(snapshot = this.getListings()): void {
     for (const listener of this.listeners) {
       listener(snapshot);
     }
-    return { listings: snapshot, diagnostics: this.diagnostics };
+  }
+
+  private ensureGeocodedListings(listings: ListingData[], generation: number): void {
+    for (const listing of listings) {
+      if (listing.lat != null && listing.lng != null) continue;
+      const normalizedAddress = listing.address.trim();
+      if (!normalizedAddress) continue;
+      const key = listingKey(listing);
+      if (!key) continue;
+
+      this.geocodeQueue = this.geocodeQueue
+        .then(() => this.geocodeListing({ key, address: normalizedAddress, generation }))
+        .catch((error) => {
+          console.warn("[PropertyScout] Geocode queue error", error);
+        });
+    }
+  }
+
+  private async geocodeListing(args: { key: string; address: string; generation: number }): Promise<void> {
+    const { key, address, generation } = args;
+    if (generation !== this.refreshGeneration) return;
+
+    this.diagnostics.geocoding.inFlight += 1;
+    this.notifyListeners();
+    try {
+      const cached = this.geocodeCache.get(address);
+      if (cached !== undefined) {
+        if (cached) {
+          this.diagnostics.geocoding.cachedHits += 1;
+          this.applyGeocodeResult(key, cached.lat, cached.lng, "open-geocoder cache");
+        } else {
+          this.diagnostics.geocoding.cachedMisses += 1;
+          this.diagnostics.geocoding.failed += 1;
+          this.markGeocodeUnresolved(key);
+        }
+        return;
+      }
+
+      this.diagnostics.geocoding.attempted += 1;
+      let result: { lat: number; lng: number } | null = null;
+      try {
+        result = await this.geocodeAddress(address);
+      } catch {
+        result = null;
+      }
+      this.geocodeCache.set(address, result);
+
+      if (generation !== this.refreshGeneration) return;
+      if (!result) {
+        this.diagnostics.geocoding.failed += 1;
+        this.markGeocodeUnresolved(key);
+        return;
+      }
+
+      this.diagnostics.geocoding.succeeded += 1;
+      this.applyGeocodeResult(key, result.lat, result.lng, "open-geocoder");
+    } finally {
+      this.diagnostics.geocoding.inFlight = Math.max(0, this.diagnostics.geocoding.inFlight - 1);
+      this.notifyListeners();
+    }
+  }
+
+  private applyGeocodeResult(key: string, lat: number, lng: number, source: string): void {
+    const listing = this.listings.get(key);
+    if (!listing) return;
+    if (listing.lat != null && listing.lng != null) return;
+
+    this.listings.set(key, {
+      ...listing,
+      lat,
+      lng,
+    });
+    const fieldSources = this.diagnostics.listingFieldSources[key] ?? {};
+    fieldSources.lat = source;
+    fieldSources.lng = source;
+    this.diagnostics.listingFieldSources[key] = fieldSources;
+    this.notifyListeners();
+  }
+
+  private markGeocodeUnresolved(key: string): void {
+    const listing = this.listings.get(key);
+    if (!listing) return;
+    if (listing.lat != null || listing.lng != null) return;
+
+    const fieldSources = this.diagnostics.listingFieldSources[key] ?? {};
+    if (!fieldSources.lat) fieldSources.lat = "unresolved";
+    if (!fieldSources.lng) fieldSources.lng = "unresolved";
+    this.diagnostics.listingFieldSources[key] = fieldSources;
+  }
+
+  private async geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
+    const waitMs = Math.max(0, GEOCODER_REQUEST_GAP_MS - (Date.now() - this.lastGeocodeAt));
+    if (waitMs > 0) {
+      await sleep(waitMs);
+    }
+
+    const addressCandidates = [address, normalizeAddressForGeocodeRetry(address)];
+    const provider = detectGeocoderProvider(GEOCODER_URL);
+    for (const candidate of addressCandidates) {
+      const geocodeUrl = new URL(GEOCODER_URL);
+      geocodeUrl.searchParams.set("q", candidate);
+      geocodeUrl.searchParams.set("limit", "1");
+      if (provider === "nominatim") {
+        geocodeUrl.searchParams.set("format", "json");
+        geocodeUrl.searchParams.set("addressdetails", "0");
+        geocodeUrl.searchParams.set("countrycodes", "ca");
+      }
+
+      this.lastGeocodeAt = Date.now();
+      const response = await fetch(geocodeUrl.toString(), {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+        },
+      });
+      if (!response.ok) {
+        continue;
+      }
+
+      const payload = (await response.json()) as unknown;
+      const coords = parseGeocodeResponse(payload, provider);
+      if (!coords) continue;
+      const lat = toNumberValue(coords.lat);
+      const lng = toNumberValue(coords.lng);
+      if (lat == null || lng == null) continue;
+      return { lat, lng };
+    }
+
+    return null;
   }
 }
 
@@ -204,6 +364,14 @@ function extractListingsFromDom(): ExtractListingsResult {
         hasListingDescription: !!document.querySelector('[data-testid*="description"]'),
         jsonLdScripts: document.querySelectorAll('script[type="application/ld+json"]').length,
         inlineScriptsScanned: inlineScriptResult.scriptsScanned,
+      },
+      geocoding: {
+        attempted: 0,
+        succeeded: 0,
+        failed: 0,
+        cachedHits: 0,
+        cachedMisses: 0,
+        inFlight: 0,
       },
       listingFieldSources: mergedResult.fieldSources,
     },
@@ -526,7 +694,8 @@ function factFirst(facts: Record<string, string[]>, keys: string[]): string {
   for (const key of keys) {
     const values = facts[normalizeLabel(key)];
     if (!values?.length) continue;
-    const candidate = values.find((value) => value.length > 1) ?? "";
+    const candidate =
+      values.find((value) => value.length > 1 && !isPlaceholderValue(value)) ?? "";
     if (candidate) return candidate;
   }
   return "";
@@ -538,11 +707,11 @@ function firstText(root: ParentNode, selectors: string[]): string {
     if (!node) continue;
     if (node instanceof HTMLMetaElement) {
       const content = cleanText(node.content);
-      if (content) return content;
+      if (content && !isPlaceholderValue(content)) return content;
       continue;
     }
     const text = cleanText(node.textContent ?? "");
-    if (text) return text;
+    if (text && !isPlaceholderValue(text)) return text;
   }
   return "";
 }
@@ -587,7 +756,7 @@ function sanitizeMlsNumber(value: string | null | undefined): string | null {
     .replace(/^number[:\s-]*/i, "")
     .replace(/[^A-Za-z0-9-]/g, "");
   if (!normalized) return null;
-  if (/^(number|mls|reference)$/i.test(normalized)) return null;
+  if (/^(num|number|mls|reference|na|n\/a|null|none|unknown)$/i.test(normalized)) return null;
   if (normalized.length < 4) return null;
   return normalized.toUpperCase();
 }
@@ -691,5 +860,64 @@ function toNumberValue(value: unknown): number | null {
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
+}
+
+function isPlaceholderValue(value: string): boolean {
+  const normalized = cleanText(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9/]/g, "");
+  return /^(num|number|na|n\/a|null|none|unknown|undefined|notavailable)$/.test(normalized);
+}
+
+function normalizeAddressForGeocodeRetry(address: string): string {
+  return address
+    .replace(/\bST\b/gi, "Street")
+    .replace(/\bRD\b/gi, "Road")
+    .replace(/\bAVE\b/gi, "Avenue")
+    .replace(/\bBLVD\b/gi, "Boulevard")
+    .replace(/\bDR\b/gi, "Drive")
+    .replace(/\bLN\b/gi, "Lane")
+    .replace(/\bPKWY\b/gi, "Parkway")
+    .replace(/\b(\w)(\d\w\d)\b/g, "$1 $2")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+type GeocoderProvider = "nominatim" | "photon";
+
+function detectGeocoderProvider(url: string): GeocoderProvider {
+  return url.includes("photon.komoot.io") ? "photon" : "nominatim";
+}
+
+function parseGeocodeResponse(
+  payload: unknown,
+  provider: GeocoderProvider,
+): { lat: number | string; lng: number | string } | null {
+  if (provider === "photon") {
+    const features =
+      typeof payload === "object" && payload && Array.isArray((payload as Record<string, unknown>).features)
+        ? ((payload as Record<string, unknown>).features as Array<Record<string, unknown>>)
+        : [];
+    const top = features[0];
+    if (!top) return null;
+    const geometry = (top.geometry ?? null) as Record<string, unknown> | null;
+    const coords = Array.isArray(geometry?.coordinates) ? geometry?.coordinates : null;
+    if (!coords || coords.length < 2) return null;
+    const lng = coords[0];
+    const lat = coords[1];
+    return { lat: lat as number | string, lng: lng as number | string };
+  }
+
+  const entries = Array.isArray(payload) ? payload : [];
+  const top = entries[0] as Record<string, unknown> | undefined;
+  if (!top) return null;
+  return {
+    lat: (top.lat ?? null) as number | string,
+    lng: (top.lon ?? null) as number | string,
+  };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 

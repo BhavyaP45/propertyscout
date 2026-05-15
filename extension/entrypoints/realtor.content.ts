@@ -55,6 +55,12 @@ export default defineContentScript({
       });
     };
 
+    const unsubscribe = extractor.subscribe((next) => {
+      listings = next;
+      diagnostics = extractor.getDiagnostics();
+      rerender();
+    });
+
     const scheduleRefresh = (reason: string) => {
       if (refreshTimer) {
         clearTimeout(refreshTimer);
@@ -163,6 +169,7 @@ export default defineContentScript({
       observer.disconnect();
       window.removeEventListener("popstate", handlePopState);
       window.removeEventListener("hashchange", handleHashChange);
+      unsubscribe();
     });
   },
 });
