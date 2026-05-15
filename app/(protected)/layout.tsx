@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { ExtensionTokenSync } from "@/components/auth/extension-token-sync";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function ProtectedLayout({
@@ -13,5 +14,10 @@ export default async function ProtectedLayout({
 
   if (!user) redirect("/");
 
-  return <>{children}</>;
+  return (
+    <>
+      <ExtensionTokenSync />
+      {children}
+    </>
+  );
 }
