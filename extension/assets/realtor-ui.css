@@ -1,0 +1,4 @@
+/* Required so WXT emits content-scripts/realtor.css for createShadowRootUi runtime loader. */
+.ps-wxt-css-anchor {
+  display: contents;
+}
