@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { createRouteClient } from "@/lib/supabase/route";
 import { preferencesSchema } from "@/lib/validations/preferences.schema";
 import { assessPromptInjection } from "@/lib/security/prompt-injection";
-import { processPreferences, type ProcessedFactor } from "@/lib/process-preferences";
+import { processPreferences } from "@/lib/process-preferences";
+import type { ProcessedFactor } from "@/lib/types/processed-factors";
 import type { Json } from "@/types/database.types";
 
 export async function PATCH(request: Request) {

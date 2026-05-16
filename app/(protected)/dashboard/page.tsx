@@ -98,7 +98,6 @@ export default async function DashboardPage({
         <PreferencesSummary
           rawPreferenceText={profile.raw_preference_text}
           preferenceTags={profile.preference_tags}
-          processedFactors={profile.processed_factors}
         />
       </Card>
     </main>
