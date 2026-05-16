@@ -4,7 +4,7 @@ import { createRouteClient } from "@/lib/supabase/route";
 import { waypointCreateSchema } from "@/lib/validations/waypoint.schema";
 
 export async function GET() {
-  const supabase = createRouteClient();
+  const supabase = await createRouteClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -25,7 +25,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const supabase = createRouteClient();
+  const supabase = await createRouteClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -68,7 +68,7 @@ const waypointBatchSchema = z.object({
 });
 
 export async function PUT(request: Request) {
-  const supabase = createRouteClient();
+  const supabase = await createRouteClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();

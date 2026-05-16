@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.96.0",
     "@hookform/resolvers": "^5.2.2",
     "@supabase/ssr": "^0.9.0",
     "@supabase/supabase-js": "^2.99.1",
@@ -17,21 +18,26 @@
     "@types/mapbox-gl": "^3.4.1",
     "clsx": "^2.1.1",
     "mapbox-gl": "^3.20.0",
-    "next": "^14.2.33",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "next": "^16.3.0-canary.21",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
     "react-hook-form": "^7.71.2",
     "zod": "^4.3.6"
   },
   "devDependencies": {
     "@types/node": "^20",
-    "@types/react": "^18.3.28",
-    "@types/react-dom": "^18.3.7",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
     "autoprefixer": "^10.4.27",
-    "eslint": "^8.57.1",
-    "eslint-config-next": "^14.2.33",
-    "postcss": "^8.5.8",
+    "eslint": "^9.39.1",
+    "eslint-config-next": "^16.3.0-canary.21",
+    "postcss": "^8.5.14",
     "tailwindcss": "^3.4.17",
     "typescript": "^5"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.14"
+    }
   }
 }

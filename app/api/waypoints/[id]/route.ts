@@ -1,11 +1,12 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createRouteClient } from "@/lib/supabase/route";
 import { waypointUpdateSchema } from "@/lib/validations/waypoint.schema";
 
-type Params = { params: { id: string } };
+type RouteContext = { params: Promise<{ id: string }> };
 
-export async function PATCH(request: Request, { params }: Params) {
-  const supabase = createRouteClient();
+export async function PATCH(request: NextRequest, context: RouteContext) {
+  const { id } = await context.params;
+  const supabase = await createRouteClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -21,7 +22,7 @@ export async function PATCH(request: Request, { params }: Params) {
   const { data, error } = await supabase
     .from("waypoints")
     .update(parsed.data)
-    .eq("id", params.id)
+    .eq("id", id)
     .eq("user_id", user.id)
     .select("*")
     .single();
@@ -33,8 +34,9 @@ export async function PATCH(request: Request, { params }: Params) {
   return NextResponse.json(data);
 }
 
-export async function DELETE(_request: Request, { params }: Params) {
-  const supabase = createRouteClient();
+export async function DELETE(_request: NextRequest, context: RouteContext) {
+  const { id } = await context.params;
+  const supabase = await createRouteClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -44,7 +46,7 @@ export async function DELETE(_request: Request, { params }: Params) {
   const { error } = await supabase
     .from("waypoints")
     .delete()
-    .eq("id", params.id)
+    .eq("id", id)
     .eq("user_id", user.id);
 
   if (error) {

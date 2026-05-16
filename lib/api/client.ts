@@ -48,6 +48,6 @@ export const apiClient = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    return parseJson<{ success: true }>(response);
+    return parseJson<{ success: true; processed_factors: unknown }>(response);
   },
 };

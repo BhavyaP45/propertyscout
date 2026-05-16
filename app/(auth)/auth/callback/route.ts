@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/auth/error`);
   }
 
-  const supabase = createRouteClient();
+  const supabase = await createRouteClient();
   const { error } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error) {

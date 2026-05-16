@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { createRouteClient } from "@/lib/supabase/route";
 import { preferencesSchema } from "@/lib/validations/preferences.schema";
-import { validatePreferenceSubmission } from "@/lib/security/prompt-injection";
+import { assessPromptInjection } from "@/lib/security/prompt-injection";
+import { processPreferences, type ProcessedFactor } from "@/lib/process-preferences";
+import type { Json } from "@/types/database.types";
 
 export async function PATCH(request: Request) {
-  const supabase = createRouteClient();
+  const supabase = await createRouteClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -17,23 +19,39 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: parsed.error.message }, { status: 400 });
   }
 
-  const validation = validatePreferenceSubmission(parsed.data.raw_preference_text);
-  if (!validation.ok) {
-    return NextResponse.json(validation, { status: 400 });
+  const assessment = assessPromptInjection(parsed.data.raw_preference_text);
+  if (assessment.isBlocked) {
+    return NextResponse.json({ error: "Input contains disallowed content" }, { status: 400 });
   }
 
-  const { error } = await supabase
+  let processedFactors: ProcessedFactor[] | null = null;
+  try {
+    processedFactors = await processPreferences({
+      rawPreferenceText: assessment.cleanedText,
+      preferenceTags: parsed.data.preference_tags,
+    });
+  } catch (error) {
+    console.error("Failed to process preference factors with Claude", error);
+  }
+
+  const { data, error } = await supabase
     .from("profiles")
     .update({
-      raw_preference_text: validation.cleanedText,
+      raw_preference_text: assessment.cleanedText,
       preference_tags: parsed.data.preference_tags,
+      processed_factors: processedFactors as Json | null,
       onboarding_complete: true,
     })
-    .eq("id", user.id);
+    .eq("id", user.id)
+    .select("processed_factors")
+    .single();
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({
+    success: true,
+    processed_factors: data?.processed_factors ?? null,
+  });
 }
