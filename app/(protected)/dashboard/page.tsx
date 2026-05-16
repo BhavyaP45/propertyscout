@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams?: { [key: string]: string | string[] | undefined };
+  searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const supabase = await createClient();
   const {
@@ -49,7 +49,8 @@ export default async function DashboardPage({
   }
 
   const userWaypoints = (waypoints ?? []) as Waypoint[];
-  const waypointSaveSuccess = searchParams?.waypointsSaved === "1";
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const waypointSaveSuccess = resolvedSearchParams?.waypointsSaved === "1";
 
   return (
     <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
