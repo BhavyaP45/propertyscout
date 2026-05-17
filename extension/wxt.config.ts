@@ -11,7 +11,6 @@ export default defineConfig({
       "*://*.realtor.ca/*",
       "https://nominatim.openstreetmap.org/*",
       "https://photon.komoot.io/*",
-      "https://overpass-api.de/*",
       "https://router.project-osrm.org/*",
       "http://localhost:3000/*",
       "http://localhost:8787/*",

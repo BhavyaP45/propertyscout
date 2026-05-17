@@ -28,12 +28,31 @@ export interface NearbyAmenity {
   };
 }
 
+export interface WorkerNearbyAmenity {
+  name: string;
+  lat: number;
+  lng: number;
+  straightLineDistanceM: number;
+}
+
+export interface WorkerCategoryAmenityResult {
+  category: string;
+  label: string;
+  importance: "critical" | "high" | "medium" | "low";
+  searchRadiusM: number;
+  status: "success" | "error";
+  amenities: WorkerNearbyAmenity[];
+  error?: string;
+}
+
 export interface CategoryAmenityResult {
   category: string;
   label: string;
   importance: "critical" | "high" | "medium" | "low";
   searchRadiusM: number;
+  status: "success" | "error";
   amenities: NearbyAmenity[];
+  error?: string;
 }
 
 export type TravelMode = "driving" | "foot" | "bicycle";

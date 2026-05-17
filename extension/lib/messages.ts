@@ -1,6 +1,6 @@
 import type { ListingData } from "../types/listing";
 import type { ScoreResult } from "../types/score";
-import type { CategoryAmenityResult } from "../types/amenity";
+import type { CategoryAmenityResult, WorkerCategoryAmenityResult } from "../types/amenity";
 
 export type ExtensionMessage =
   | { type: "SCORE_LISTING"; payload: ListingData }
@@ -23,6 +23,10 @@ export type AmenityResponse =
       error: string;
       code: "AUTH_EXPIRED" | "PROFILE_INCOMPLETE" | "NO_COORDINATES" | "NETWORK_ERROR" | "UNKNOWN";
     };
+
+export type WorkerAmenitiesOverpassResponse =
+  | { data: WorkerCategoryAmenityResult[] }
+  | { error: string };
 
 export type AmenityProgressMessage = {
   type: "FETCH_AMENITIES_PROGRESS";

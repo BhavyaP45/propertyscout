@@ -1,9 +1,8 @@
 import { defineBackground } from "wxt/utils/define-background";
 import { getAuthToken, setAuthToken } from "../lib/auth";
-import { fetchAllAmenities } from "../lib/amenities";
-import { clearCachedProfile, getCachedProfile, setCachedProfile } from "../lib/profile-cache";
-import type { AmenityResponse, ExtensionMessage } from "../lib/messages";
-import type { ProcessedFactor, ProfilePayload } from "../types/amenity";
+import { enrichAmenitiesWithTravelTimes } from "../lib/amenities";
+import type { AmenityResponse, ExtensionMessage, WorkerAmenitiesOverpassResponse } from "../lib/messages";
+import type { WorkerCategoryAmenityResult } from "../types/amenity";
 
 const WORKER_URL = import.meta.env.WXT_PUBLIC_WORKER_URL ?? "http://localhost:3000";
 
@@ -43,63 +42,76 @@ async function parseErrorMessage(response: Response): Promise<string> {
   }
 }
 
-function isProcessedFactor(value: unknown): value is ProcessedFactor {
+function isWorkerAmenityResult(value: unknown): value is WorkerCategoryAmenityResult {
   if (!value || typeof value !== "object") {
     return false;
   }
 
-  const factor = value as Record<string, unknown>;
-  const hasBasicFields =
-    typeof factor.category === "string" &&
-    typeof factor.importance === "string" &&
-    typeof factor.notes === "string" &&
-    typeof factor.search_radius_m === "number" &&
-    Array.isArray(factor.osm_tags);
-
-  if (!hasBasicFields) {
+  const category = value as Record<string, unknown>;
+  if (
+    typeof category.category !== "string" ||
+    typeof category.label !== "string" ||
+    typeof category.importance !== "string" ||
+    typeof category.searchRadiusM !== "number" ||
+    (category.status !== "success" && category.status !== "error") ||
+    !Array.isArray(category.amenities)
+  ) {
     return false;
   }
 
-  return (factor.osm_tags as unknown[]).every((tag) => {
-    if (!tag || typeof tag !== "object") {
+  if (category.error !== undefined && typeof category.error !== "string") {
+    return false;
+  }
+
+  return (category.amenities as unknown[]).every((amenity) => {
+    if (!amenity || typeof amenity !== "object") {
       return false;
     }
-
-    const candidate = tag as Record<string, unknown>;
-    return typeof candidate.key === "string" && typeof candidate.value === "string";
+    const parsedAmenity = amenity as Record<string, unknown>;
+    return (
+      typeof parsedAmenity.name === "string" &&
+      typeof parsedAmenity.lat === "number" &&
+      typeof parsedAmenity.lng === "number" &&
+      typeof parsedAmenity.straightLineDistanceM === "number"
+    );
   });
 }
 
-function normalizeProfilePayload(value: unknown): ProfilePayload | null {
+function normalizeWorkerAmenitiesResponse(value: WorkerAmenitiesOverpassResponse | unknown): WorkerCategoryAmenityResult[] | null {
   if (!value || typeof value !== "object") {
     return null;
   }
 
   const payload = value as Record<string, unknown>;
-  const onboardingComplete = payload.onboarding_complete;
-  const rawFactors = payload.processed_factors;
-  if (typeof onboardingComplete !== "boolean" || !Array.isArray(rawFactors)) {
+  if (!Array.isArray(payload.data)) {
     return null;
   }
 
-  const processedFactors = rawFactors.filter(isProcessedFactor);
-  return {
-    processed_factors: processedFactors,
-    onboarding_complete: onboardingComplete,
-  };
+  const categories = payload.data.filter(isWorkerAmenityResult);
+  if (categories.length !== payload.data.length) {
+    return null;
+  }
+
+  return categories;
 }
 
-async function fetchProfileFromWorker(token: string): Promise<ProfilePayload> {
+async function fetchAmenitiesFromWorker(
+  token: string,
+  payload: { lat: number; lng: number },
+): Promise<WorkerCategoryAmenityResult[]> {
   let lastError: Error | null = null;
-  const candidates = getWorkerCandidates("/profile");
+  const candidates = getWorkerCandidates("/amenities-overpass");
   const attemptErrors: string[] = [];
 
   for (const url of candidates) {
     try {
       const response = await fetch(url, {
+        method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
         },
+        body: JSON.stringify(payload),
       });
 
       if (response.status === 401) {
@@ -108,22 +120,22 @@ async function fetchProfileFromWorker(token: string): Promise<ProfilePayload> {
 
       if (!response.ok) {
         const workerError = await parseErrorMessage(response);
-        throw new Error(`PROFILE_FETCH_FAILED:${workerError} (${url})`);
+        throw new Error(`AMENITIES_FETCH_FAILED:${workerError} (${url})`);
       }
 
-      const payload = (await response.json()) as unknown;
-      const profile = normalizeProfilePayload(payload);
-      if (!profile) {
-        throw new Error(`PROFILE_INVALID_RESPONSE (${url})`);
+      const responsePayload = (await response.json()) as unknown;
+      const categories = normalizeWorkerAmenitiesResponse(responsePayload);
+      if (!categories) {
+        throw new Error(`AMENITIES_INVALID_RESPONSE (${url})`);
       }
 
-      return profile;
+      return categories;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown profile fetch error";
       if (message === "AUTH_EXPIRED") {
         throw error instanceof Error ? error : new Error("AUTH_EXPIRED");
       }
-      const attemptError = `PROFILE_FETCH_FAILED:${message} (${url})`;
+      const attemptError = `AMENITIES_FETCH_FAILED:${message} (${url})`;
       attemptErrors.push(attemptError);
       lastError = new Error(attemptError);
     }
@@ -134,18 +146,7 @@ async function fetchProfileFromWorker(token: string): Promise<ProfilePayload> {
     throw new Error(meaningfulError);
   }
 
-  throw lastError ?? new Error("PROFILE_FETCH_FAILED:Unknown error");
-}
-
-async function getProfileWithCache(token: string): Promise<ProfilePayload> {
-  const cached = await getCachedProfile();
-  if (cached) {
-    return cached;
-  }
-
-  const profile = await fetchProfileFromWorker(token);
-  await setCachedProfile(profile);
-  return profile;
+  throw lastError ?? new Error("AMENITIES_FETCH_FAILED:Unknown error");
 }
 
 async function sendAmenityProgress(
@@ -195,29 +196,34 @@ async function handleFetchAmenities(
     };
   }
 
-  let profile: ProfilePayload;
+  let sourceCategories: WorkerCategoryAmenityResult[];
   try {
-    profile = await getProfileWithCache(token);
+    sourceCategories = await fetchAmenitiesFromWorker(token, { lat: payload.lat, lng: payload.lng });
   } catch (error) {
     const message = error instanceof Error ? error.message : "UNKNOWN";
     if (message === "AUTH_EXPIRED") {
-      await clearCachedProfile();
       return {
         success: false,
         error: "Authentication expired. Please sign in again.",
         code: "AUTH_EXPIRED",
       };
     }
+    if (message.includes("No preferences configured")) {
+      return {
+        success: false,
+        error: "No preferences configured",
+        code: "PROFILE_INCOMPLETE",
+      };
+    }
 
     return {
       success: false,
-      error: `Unable to load user profile: ${message}`,
+      error: `Unable to fetch amenities: ${message}`,
       code: "NETWORK_ERROR",
     };
   }
 
-  const factors = profile.processed_factors ?? [];
-  if (!factors.length) {
+  if (!sourceCategories.length) {
     return {
       success: false,
       error: "No preferences configured",
@@ -226,7 +232,7 @@ async function handleFetchAmenities(
   }
 
   try {
-    const data = await fetchAllAmenities(payload.lat, payload.lng, factors, async (event) => {
+    const data = await enrichAmenitiesWithTravelTimes(payload.lat, payload.lng, sourceCategories, async (event) => {
       await sendAmenityProgress(tabId, payload.requestId, event.category, event.status, event.error);
     });
     return { success: true, data };
@@ -242,12 +248,7 @@ async function handleFetchAmenities(
 export default defineBackground(() => {
   chrome.runtime.onMessageExternal.addListener((message: ExtensionMessage, _sender, sendResponse) => {
     if (message.type === "AUTH_TOKEN" && typeof message.token === "string") {
-      void setAuthToken(message.token)
-        .then(async () => {
-          await clearCachedProfile();
-          sendResponse({ success: true });
-        })
-        .catch(() => sendResponse({ success: false }));
+      void setAuthToken(message.token).then(() => sendResponse({ success: true }));
       return true;
     }
     return false;

@@ -195,10 +195,17 @@ export function AmenityDebugPanel({ lat, lng }: Props) {
               const isSectionExpanded = categoryExpanded[categoryResult.category] ?? true;
               const status = categoryStatuses[categoryResult.category] ?? "idle";
               const statusError = categoryErrors[categoryResult.category];
+              const categoryQueryError =
+                categoryResult.status === "error" ? categoryResult.error ?? "Query failed" : undefined;
+              const renderedError = statusError ?? categoryQueryError;
               const selectedIndex = selectedAmenityIndex[categoryResult.category] ?? 0;
               const selectedAmenity = categoryResult.amenities[selectedIndex] ?? categoryResult.amenities[0];
               const travel = selectedAmenity?.travelTimes[travelMode] ?? null;
               const noResultsMessage = `No ${categoryResult.label} found within ${categoryResult.searchRadiusM}m`;
+              const resultCountLabel =
+                categoryResult.status === "error" || status === "error"
+                  ? "query failed"
+                  : `${categoryResult.amenities.length} found`;
 
               return (
                 <section className="psa-category" key={categoryResult.category}>
@@ -213,7 +220,7 @@ export function AmenityDebugPanel({ lat, lng }: Props) {
                     }
                   >
                     <span>
-                      {isSectionExpanded ? "▾" : "▸"} {categoryResult.label} ({categoryResult.amenities.length} found)
+                      {isSectionExpanded ? "▾" : "▸"} {categoryResult.label} ({resultCountLabel})
                     </span>
                     <span className="psa-status">
                       {status === "loading" ? "Loading..." : status === "error" ? "Error" : null}
@@ -223,9 +230,9 @@ export function AmenityDebugPanel({ lat, lng }: Props) {
                   {isSectionExpanded ? (
                     <div className="psa-category-body">
                       {status === "loading" ? <p className="psa-meta">Fetching category data...</p> : null}
-                      {statusError ? <p className="psa-error">{statusError}</p> : null}
+                      {renderedError ? <p className="psa-error">Query failed: {renderedError}</p> : null}
 
-                      {categoryResult.amenities.length > 0 ? (
+                      {renderedError ? null : categoryResult.amenities.length > 0 ? (
                         <>
                           <label className="psa-select-label">
                             Closest amenities

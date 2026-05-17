@@ -1,21 +1,7 @@
-import type { CategoryAmenityResult, NearbyAmenity, ProcessedFactor, TravelMode } from "../types/amenity";
+import type { CategoryAmenityResult, NearbyAmenity, TravelMode, WorkerCategoryAmenityResult } from "../types/amenity";
 
-const OVERPASS_ENDPOINT = "https://overpass-api.de/api/interpreter";
 const OSRM_BASE_URL = "https://router.project-osrm.org/route/v1";
-const MAX_AMENITIES_PER_CATEGORY = 3;
 const BETWEEN_CATEGORY_DELAY_MS = 1000;
-
-interface OverpassElement {
-  id: number;
-  lat?: number;
-  lon?: number;
-  center?: { lat: number; lon: number };
-  tags?: Record<string, string | undefined>;
-}
-
-interface OverpassResponse {
-  elements?: OverpassElement[];
-}
 
 interface OsrmResponse {
   routes?: Array<{
@@ -24,94 +10,7 @@ interface OsrmResponse {
   }>;
 }
 
-interface AmenityPoint {
-  name: string;
-  lat: number;
-  lng: number;
-}
-
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-export function haversineDistanceMeters(
-  fromLat: number,
-  fromLng: number,
-  toLat: number,
-  toLng: number,
-): number {
-  const earthRadiusM = 6_371_000;
-  const toRadians = (value: number) => (value * Math.PI) / 180;
-  const dLat = toRadians(toLat - fromLat);
-  const dLng = toRadians(toLng - fromLng);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRadians(fromLat)) * Math.cos(toRadians(toLat)) * Math.sin(dLng / 2) ** 2;
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return earthRadiusM * c;
-}
-
-function buildTagFilter(tag: ProcessedFactor["osm_tags"][number], radius: number, lat: number, lng: number): string {
-  const escapedKey = tag.key.replace(/"/g, '\\"');
-  const escapedValue = tag.value.replace(/"/g, '\\"');
-  return `nwr["${escapedKey}"="${escapedValue}"](around:${radius},${lat},${lng});`;
-}
-
-export function buildOverpassQuery(lat: number, lng: number, factor: ProcessedFactor): string {
-  const radius = factor.search_radius_m;
-  const tagFilters = factor.osm_tags
-    .filter((tag) => tag.key.trim() && tag.value.trim())
-    .map((tag) => buildTagFilter(tag, radius, lat, lng))
-    .join("\n");
-
-  return `
-[out:json][timeout:10];
-(
-${tagFilters}
-);
-out center body;
-`.trim();
-}
-
-export async function queryOverpass(query: string): Promise<AmenityPoint[]> {
-  const response = await fetch(OVERPASS_ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain;charset=UTF-8" },
-    body: query,
-  });
-
-  if (!response.ok) {
-    throw new Error(`Overpass request failed (${response.status})`);
-  }
-
-  const payload = (await response.json()) as OverpassResponse;
-  const elements = payload.elements ?? [];
-  const seen = new Set<string>();
-  const amenities: AmenityPoint[] = [];
-
-  for (const element of elements) {
-    const rawLat = element.center?.lat ?? element.lat;
-    const rawLng = element.center?.lon ?? element.lon;
-    if (!Number.isFinite(rawLat) || !Number.isFinite(rawLng)) {
-      continue;
-    }
-    const lat = rawLat as number;
-    const lng = rawLng as number;
-
-    const tags = element.tags ?? {};
-    const key = `${element.id}:${lat}:${lng}`;
-    if (seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-
-    amenities.push({
-      name: tags.name?.trim() || "Unnamed amenity",
-      lat,
-      lng,
-    });
-  }
-
-  return amenities;
-}
 
 export async function queryOSRM(
   fromLat: number,
@@ -148,35 +47,39 @@ function categoryLabel(category: string): string {
     .join(" ");
 }
 
-export async function fetchAmenitiesForFactor(
+async function enrichCategoryWithTravelTimes(
   listingLat: number,
   listingLng: number,
-  factor: ProcessedFactor,
+  sourceCategory: WorkerCategoryAmenityResult,
 ): Promise<CategoryAmenityResult> {
-  const overpassQuery = buildOverpassQuery(listingLat, listingLng, factor);
-  const points = await queryOverpass(overpassQuery);
-
-  const nearest = points
-    .map((point) => ({
-      ...point,
-      straightLineDistanceM: haversineDistanceMeters(listingLat, listingLng, point.lat, point.lng),
-    }))
-    .sort((a, b) => a.straightLineDistanceM - b.straightLineDistanceM)
-    .slice(0, MAX_AMENITIES_PER_CATEGORY);
+  if (sourceCategory.status === "error") {
+    return {
+      category: sourceCategory.category,
+      label: sourceCategory.label || categoryLabel(sourceCategory.category),
+      importance: sourceCategory.importance,
+      searchRadiusM: sourceCategory.searchRadiusM,
+      status: "error",
+      amenities: [],
+      error: sourceCategory.error ?? "Category query failed",
+    };
+  }
 
   const amenities: NearbyAmenity[] = await Promise.all(
-    nearest.map(async (point, index) => {
+    sourceCategory.amenities.map(async (amenity, index) => {
       const [driving, foot, bicycle] = await Promise.all([
-        queryOSRM(listingLat, listingLng, point.lat, point.lng, "driving"),
-        queryOSRM(listingLat, listingLng, point.lat, point.lng, "foot"),
-        queryOSRM(listingLat, listingLng, point.lat, point.lng, "bicycle"),
+        queryOSRM(listingLat, listingLng, amenity.lat, amenity.lng, "driving"),
+        queryOSRM(listingLat, listingLng, amenity.lat, amenity.lng, "foot"),
+        queryOSRM(listingLat, listingLng, amenity.lat, amenity.lng, "bicycle"),
       ]);
 
       return {
-        name: point.name === "Unnamed amenity" ? `Unnamed ${categoryLabel(factor.category)} ${index + 1}` : point.name,
-        lat: point.lat,
-        lng: point.lng,
-        straightLineDistanceM: point.straightLineDistanceM,
+        name:
+          amenity.name === "Unnamed amenity"
+            ? `Unnamed ${categoryLabel(sourceCategory.category)} ${index + 1}`
+            : amenity.name,
+        lat: amenity.lat,
+        lng: amenity.lng,
+        straightLineDistanceM: amenity.straightLineDistanceM,
         travelTimes: {
           driving,
           foot,
@@ -187,18 +90,19 @@ export async function fetchAmenitiesForFactor(
   );
 
   return {
-    category: factor.category,
-    label: categoryLabel(factor.category),
-    importance: factor.importance,
-    searchRadiusM: factor.search_radius_m,
+    category: sourceCategory.category,
+    label: sourceCategory.label || categoryLabel(sourceCategory.category),
+    importance: sourceCategory.importance,
+    searchRadiusM: sourceCategory.searchRadiusM,
+    status: "success",
     amenities,
   };
 }
 
-export async function fetchAllAmenities(
+export async function enrichAmenitiesWithTravelTimes(
   listingLat: number,
   listingLng: number,
-  factors: ProcessedFactor[],
+  sourceCategories: WorkerCategoryAmenityResult[],
   onCategoryProgress?: (event: {
     category: string;
     status: "loading" | "done" | "error";
@@ -207,27 +111,29 @@ export async function fetchAllAmenities(
 ): Promise<CategoryAmenityResult[]> {
   const results: CategoryAmenityResult[] = [];
 
-  for (const factor of factors) {
-    onCategoryProgress?.({ category: factor.category, status: "loading" });
+  for (const sourceCategory of sourceCategories) {
+    onCategoryProgress?.({ category: sourceCategory.category, status: "loading" });
     try {
-      const result = await fetchAmenitiesForFactor(listingLat, listingLng, factor);
+      const result = await enrichCategoryWithTravelTimes(listingLat, listingLng, sourceCategory);
       results.push(result);
-      onCategoryProgress?.({ category: factor.category, status: "done" });
+      onCategoryProgress?.({ category: sourceCategory.category, status: "done" });
     } catch (error) {
       onCategoryProgress?.({
-        category: factor.category,
+        category: sourceCategory.category,
         status: "error",
         error: error instanceof Error ? error.message : "Unknown category error",
       });
       results.push({
-        category: factor.category,
-        label: categoryLabel(factor.category),
-        importance: factor.importance,
-        searchRadiusM: factor.search_radius_m,
+        category: sourceCategory.category,
+        label: sourceCategory.label || categoryLabel(sourceCategory.category),
+        importance: sourceCategory.importance,
+        searchRadiusM: sourceCategory.searchRadiusM,
+        status: "error",
         amenities: [],
+        error: error instanceof Error ? error.message : "Unknown category error",
       });
     }
-    if (factor !== factors.at(-1)) {
+    if (sourceCategory !== sourceCategories.at(-1)) {
       await sleep(BETWEEN_CATEGORY_DELAY_MS);
     }
   }
