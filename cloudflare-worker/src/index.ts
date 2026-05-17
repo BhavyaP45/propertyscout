@@ -58,6 +58,20 @@ interface WorkerCategoryAmenityResult {
   error?: string;
 }
 
+type NameConfidence = "high-confidence" | "composed" | "weak-generic";
+
+interface ParsedAmenity {
+  id: number;
+  name: string;
+  nameConfidence: NameConfidence;
+  lat: number;
+  lng: number;
+}
+
+interface RankedAmenity extends ParsedAmenity {
+  straightLineDistanceM: number;
+}
+
 const OVERPASS_ENDPOINTS = [
   "https://overpass.openstreetmap.fr/api/interpreter",
   "https://overpass-api.de/api/interpreter",
@@ -252,9 +266,258 @@ function validateFactorForQuery(factor: ProcessedFactor): string | null {
   return null;
 }
 
-function parseOverpassAmenities(payload: OverpassResponse): Array<{ name: string; lat: number; lng: number }> {
+function capitalize(value: string): string {
+  if (!value) {
+    return value;
+  }
+  return value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, " ");
+}
+
+function capitalizeFirst(value: string): string {
+  if (!value) {
+    return value;
+  }
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function buildDescriptor(
+  tags: Record<string, string | undefined>,
+  categoryLabelValue: string,
+  categoryKey: string,
+): string | null {
+  switch (categoryKey) {
+    case "parking":
+    case "fuel":
+    case "ev_charging": {
+      const parkingType = tags.parking?.trim();
+      const access = tags.access?.trim();
+      const parts: string[] = [];
+      if (access && access !== "yes") {
+        parts.push(capitalize(access));
+      }
+      if (parkingType) {
+        parts.push(capitalize(parkingType));
+      }
+      if (!parts.length) {
+        return null;
+      }
+      parts.push(categoryLabelValue.toLowerCase());
+      return capitalizeFirst(parts.join(" "));
+    }
+    case "park":
+    case "playground":
+    case "dog_park": {
+      const surface = tags.surface?.trim();
+      const leisure = tags.leisure?.trim();
+      const parts: string[] = [];
+      let baseLabel: string;
+      if (leisure === "garden") {
+        baseLabel = "garden";
+      } else if (leisure === "nature_reserve") {
+        baseLabel = "nature reserve";
+      } else if (leisure === "playground") {
+        baseLabel = "playground";
+      } else if (leisure === "park") {
+        baseLabel = "park";
+      } else {
+        baseLabel = categoryLabelValue.toLowerCase();
+      }
+      if (surface && surface !== "yes") {
+        parts.push(capitalize(surface));
+      }
+      parts.push(baseLabel);
+      return capitalizeFirst(parts.join(" "));
+    }
+    case "bus_stop":
+    case "train_station": {
+      const ref = tags.ref?.trim();
+      const routeRef = tags.route_ref?.trim();
+      const network = tags.network?.trim();
+      let label = categoryLabelValue;
+      if (ref) {
+        label += ` #${ref}`;
+      }
+      if (routeRef) {
+        label += ` (Route ${routeRef})`;
+      } else if (network) {
+        label += ` (${network})`;
+      }
+      return label;
+    }
+    case "fitness":
+    case "swimming":
+    case "sports_pitch": {
+      const sport = tags.sport?.trim();
+      if (sport) {
+        return `${capitalizeFirst(sport.replace(/_/g, " "))} ${categoryLabelValue.toLowerCase()}`;
+      }
+      return categoryLabelValue;
+    }
+    case "place_of_worship": {
+      const religion = tags.religion?.trim();
+      const denomination = tags.denomination?.trim();
+      if (denomination) {
+        return `${capitalizeFirst(denomination.replace(/_/g, " "))} church`;
+      }
+      if (religion) {
+        return `${capitalizeFirst(religion)} place of worship`;
+      }
+      return categoryLabelValue;
+    }
+    default:
+      return categoryLabelValue;
+  }
+}
+
+function buildLocator(tags: Record<string, string | undefined>): string | null {
+  const street = tags["addr:street"]?.trim();
+  const houseNumber = tags["addr:housenumber"]?.trim();
+  if (street && houseNumber) {
+    return `at ${houseNumber} ${street}`;
+  }
+  if (street) {
+    return `on ${street}`;
+  }
+  return null;
+}
+
+function buildSuffix(tags: Record<string, string | undefined>): string | null {
+  const parts: string[] = [];
+  const operator = tags.operator?.trim();
+  if (operator) {
+    parts.push(operator);
+  }
+  const capacity = tags.capacity?.trim();
+  if (capacity) {
+    parts.push(`${capacity} spaces`);
+  }
+  return parts[0] ?? null;
+}
+
+function composeDescriptiveLabel(
+  tags: Record<string, string | undefined>,
+  categoryLabelValue: string,
+  categoryKey: string,
+): string | null {
+  const descriptor = buildDescriptor(tags, categoryLabelValue, categoryKey);
+  const locator = buildLocator(tags);
+  const suffix = buildSuffix(tags);
+
+  if (!descriptor && !locator && !suffix) {
+    return null;
+  }
+
+  let result = descriptor ?? categoryLabelValue;
+  if (locator) {
+    result += ` ${locator}`;
+  }
+  if (suffix) {
+    result += ` (${suffix})`;
+  }
+  return result;
+}
+
+function classifyComposedName(label: string, categoryLabelValue: string): NameConfidence {
+  const normalized = label.trim().toLowerCase();
+  const categoryNormalized = categoryLabelValue.trim().toLowerCase();
+  if (!normalized || normalized === categoryNormalized || normalized === `unnamed ${categoryNormalized}`) {
+    return "weak-generic";
+  }
+  if (["park", "garden", "playground", "nature reserve"].includes(normalized)) {
+    return "weak-generic";
+  }
+  return "composed";
+}
+
+function resolveAmenityName(
+  tags: Record<string, string | undefined> | undefined,
+  categoryLabelValue: string,
+  categoryKey: string,
+): { name: string; confidence: NameConfidence } {
+  const fallback = `Unnamed ${categoryLabelValue}`;
+  if (!tags) {
+    return { name: fallback, confidence: "weak-generic" };
+  }
+
+  const name = tags.name?.trim();
+  if (name) {
+    return { name, confidence: "high-confidence" };
+  }
+
+  const altName = tags.alt_name?.trim();
+  if (altName) {
+    return { name: altName, confidence: "high-confidence" };
+  }
+
+  const localName = tags.loc_name?.trim();
+  if (localName) {
+    return { name: localName, confidence: "high-confidence" };
+  }
+
+  const brand = tags.brand?.trim();
+  if (brand) {
+    return { name: brand, confidence: "high-confidence" };
+  }
+
+  const composedLabel = composeDescriptiveLabel(tags, categoryLabelValue, categoryKey);
+  if (composedLabel) {
+    return { name: composedLabel, confidence: classifyComposedName(composedLabel, categoryLabelValue) };
+  }
+  return { name: fallback, confidence: "weak-generic" };
+}
+
+function disambiguateAmenityNames(amenities: RankedAmenity[]): { amenities: WorkerNearbyAmenity[]; changedCount: number } {
+  const nameCounts = new Map<string, number>();
+  for (const amenity of amenities) {
+    const key = amenity.name.trim().toLowerCase();
+    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+  }
+
+  let changedCount = 0;
+  const seenResolvedNames = new Set<string>();
+  const disambiguated = amenities.map((amenity) => {
+    const nameKey = amenity.name.trim().toLowerCase();
+    const isDuplicate = (nameCounts.get(nameKey) ?? 0) > 1;
+    const isWeak = amenity.nameConfidence === "weak-generic";
+    let resolvedName = amenity.name;
+
+    if (isDuplicate || isWeak) {
+      const idSuffix = String(amenity.id).slice(-4);
+      if (isDuplicate) {
+        const distanceLabel = Math.round(amenity.straightLineDistanceM);
+        resolvedName = `[${distanceLabel}m] ${amenity.name}`;
+        const resolvedKey = resolvedName.trim().toLowerCase();
+        if (seenResolvedNames.has(resolvedKey)) {
+          resolvedName = `[#${idSuffix} ${distanceLabel}m] ${amenity.name}`;
+        }
+      } else {
+        resolvedName = `[#${idSuffix}] ${amenity.name}`;
+      }
+    }
+
+    seenResolvedNames.add(resolvedName.trim().toLowerCase());
+    if (resolvedName !== amenity.name) {
+      changedCount += 1;
+    }
+
+    return {
+      name: resolvedName,
+      lat: amenity.lat,
+      lng: amenity.lng,
+      straightLineDistanceM: amenity.straightLineDistanceM,
+    };
+  });
+
+  return { amenities: disambiguated, changedCount };
+}
+
+function parseOverpassAmenities(
+  payload: OverpassResponse,
+  categoryLabelValue: string,
+  categoryKey: string,
+): ParsedAmenity[] {
   const seen = new Set<string>();
-  const amenities: Array<{ name: string; lat: number; lng: number }> = [];
+  const amenities: ParsedAmenity[] = [];
 
   for (const element of payload.elements ?? []) {
     const rawLat = element.center?.lat ?? element.lat;
@@ -271,8 +534,11 @@ function parseOverpassAmenities(payload: OverpassResponse): Array<{ name: string
     }
     seen.add(key);
 
+    const { name, confidence } = resolveAmenityName(element.tags, categoryLabelValue, categoryKey);
     amenities.push({
-      name: element.tags?.name?.trim() || "Unnamed amenity",
+      id: element.id,
+      name,
+      nameConfidence: confidence,
       lat,
       lng,
     });
@@ -286,7 +552,11 @@ async function readErrorSnippet(response: Response): Promise<string> {
   return body.replace(/\s+/g, " ").trim().slice(0, 240);
 }
 
-async function queryOverpass(query: string): Promise<Array<{ name: string; lat: number; lng: number }>> {
+async function queryOverpass(
+  query: string,
+  categoryLabelValue: string,
+  categoryKey: string,
+): Promise<ParsedAmenity[]> {
   const errors: string[] = [];
 
   for (const endpoint of OVERPASS_ENDPOINTS) {
@@ -324,7 +594,7 @@ async function queryOverpass(query: string): Promise<Array<{ name: string; lat: 
     }
 
     const payload = (await response.json()) as OverpassResponse;
-    return parseOverpassAmenities(payload);
+    return parseOverpassAmenities(payload, categoryLabelValue, categoryKey);
   }
 
   throw new Error(`All ${OVERPASS_ENDPOINTS.length} mirrors failed (${errors.join(", ")})`);
@@ -336,6 +606,7 @@ async function fetchAmenitiesForFactor(
   factor: ProcessedFactor,
 ): Promise<WorkerCategoryAmenityResult> {
   const startedAt = Date.now();
+  const label = categoryLabel(factor.category);
   const logPrefix = `[amenities] category=${factor.category} lat=${listingLat.toFixed(3)} lng=${listingLng.toFixed(3)} mirrors=${OVERPASS_ENDPOINTS.length}`;
   const coordinateError = validateListingCoordinates(listingLat, listingLng);
   if (coordinateError) {
@@ -343,7 +614,7 @@ async function fetchAmenitiesForFactor(
     console.log(`${logPrefix} result=failed errors="${coordinateError}" elapsed=${elapsedMs}ms`);
     return {
       category: factor.category,
-      label: categoryLabel(factor.category),
+      label,
       importance: factor.importance,
       searchRadiusM: factor.search_radius_m,
       status: "error",
@@ -358,7 +629,7 @@ async function fetchAmenitiesForFactor(
     console.log(`${logPrefix} result=failed errors="${factorError}" elapsed=${elapsedMs}ms`);
     return {
       category: factor.category,
-      label: categoryLabel(factor.category),
+      label,
       importance: factor.importance,
       searchRadiusM: factor.search_radius_m,
       status: "error",
@@ -374,7 +645,7 @@ async function fetchAmenitiesForFactor(
     console.log(`${logPrefix} result=failed errors="${error}" elapsed=${elapsedMs}ms`);
     return {
       category: factor.category,
-      label: categoryLabel(factor.category),
+      label,
       importance: factor.importance,
       searchRadiusM: factor.search_radius_m,
       status: "error",
@@ -384,7 +655,7 @@ async function fetchAmenitiesForFactor(
   }
 
   try {
-    const amenities = await queryOverpass(query);
+    const amenities = await queryOverpass(query, label, factor.category);
     const nearest = amenities
       .map((amenity) => ({
         ...amenity,
@@ -392,16 +663,19 @@ async function fetchAmenitiesForFactor(
       }))
       .sort((a, b) => a.straightLineDistanceM - b.straightLineDistanceM)
       .slice(0, MAX_AMENITIES_PER_FACTOR);
+    const { amenities: resolvedAmenities, changedCount } = disambiguateAmenityNames(nearest);
     const elapsedMs = Date.now() - startedAt;
-    console.log(`${logPrefix} result=success elements=${amenities.length} elapsed=${elapsedMs}ms`);
+    console.log(
+      `${logPrefix} result=success elements=${amenities.length} disambiguated=${changedCount} elapsed=${elapsedMs}ms`,
+    );
 
     return {
       category: factor.category,
-      label: categoryLabel(factor.category),
+      label,
       importance: factor.importance,
       searchRadiusM: factor.search_radius_m,
       status: "success",
-      amenities: nearest,
+      amenities: resolvedAmenities,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Overpass query failed";
@@ -409,7 +683,7 @@ async function fetchAmenitiesForFactor(
     console.log(`${logPrefix} result=failed errors="${message}" elapsed=${elapsedMs}ms`);
     return {
       category: factor.category,
-      label: categoryLabel(factor.category),
+      label,
       importance: factor.importance,
       searchRadiusM: factor.search_radius_m,
       status: "error",

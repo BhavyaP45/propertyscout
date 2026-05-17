@@ -258,9 +258,6 @@ export function AmenityDebugPanel({ lat, lng }: Props) {
                             <div className="psa-amenity-details">
                               <p className="psa-name">{selectedAmenity.name}</p>
                               <p className="psa-meta">
-                                Straight-line: {formatDistance(selectedAmenity.straightLineDistanceM)}
-                              </p>
-                              <p className="psa-meta">
                                 {travel
                                   ? `${formatDuration(travel.durationS)} ${travelMode} (${formatDistance(travel.distanceM)})`
                                   : `No ${travelMode} route available`}
