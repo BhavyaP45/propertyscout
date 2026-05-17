@@ -1,10 +1,12 @@
 import type { ListingData } from "../types/listing";
 import type { ScoreResult } from "../types/score";
+import type { CategoryAmenityResult } from "../types/amenity";
 
 export type ExtensionMessage =
   | { type: "SCORE_LISTING"; payload: ListingData }
   | { type: "AUTH_TOKEN"; token: string }
-  | { type: "GET_AUTH_STATUS" };
+  | { type: "GET_AUTH_STATUS" }
+  | { type: "FETCH_AMENITIES"; payload: { lat: number; lng: number; requestId?: string } };
 
 export type ScoreResponse =
   | { success: true; data: ScoreResult; cached: boolean }
@@ -13,3 +15,21 @@ export type ScoreResponse =
       error: string;
       code: "AUTH_EXPIRED" | "RATE_LIMITED" | "NETWORK_ERROR" | "PROFILE_INCOMPLETE" | "UNKNOWN";
     };
+
+export type AmenityResponse =
+  | { success: true; data: CategoryAmenityResult[] }
+  | {
+      success: false;
+      error: string;
+      code: "AUTH_EXPIRED" | "PROFILE_INCOMPLETE" | "NO_COORDINATES" | "NETWORK_ERROR" | "UNKNOWN";
+    };
+
+export type AmenityProgressMessage = {
+  type: "FETCH_AMENITIES_PROGRESS";
+  payload: {
+    requestId?: string;
+    category: string;
+    status: "loading" | "done" | "error";
+    error?: string;
+  };
+};

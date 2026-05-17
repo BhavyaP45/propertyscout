@@ -2,13 +2,15 @@ import { createElement } from "react";
 import { defineContentScript } from "wxt/utils/define-content-script";
 import { createRoot, type Root } from "react-dom/client";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
+import { AmenityDebugPanel } from "../components/AmenityDebugPanel";
 import { DebugPanel } from "../components/DebugPanel";
 import { RealtorListingExtractor, type ExtractionDiagnostics } from "../lib/extract";
 import type { ListingData } from "../types/listing";
 import "../assets/realtor-ui.css";
 
 const DEBUG_HOST_ID = "property-scout-debug-pane-host";
-const DEBUG_HOST_SELECTOR = `[data-property-scout-pane="debug"]`;
+const AMENITY_HOST_ID = "property-scout-amenity-pane-host";
+const HOST_SELECTOR = `[data-property-scout-pane]`;
 const REFRESH_DEBOUNCE_MS = 180;
 
 export default defineContentScript({
@@ -22,6 +24,7 @@ export default defineContentScript({
     extractor.start();
 
     let root: Root | null = null;
+    let amenityRoot: Root | null = null;
     let listings: ListingData[] = extractor.getListings();
     let diagnostics: ExtractionDiagnostics = extractor.getDiagnostics();
     let lastPathname = window.location.pathname;
@@ -30,16 +33,27 @@ export default defineContentScript({
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
     const rerender = () => {
-      if (!root) return;
-      root.render(
-        createElement(DebugPanel, {
-          listings,
-          diagnostics,
-          onRefresh: () => {
-            runRefresh("manual");
-          },
-        }),
-      );
+      if (root) {
+        root.render(
+          createElement(DebugPanel, {
+            listings,
+            diagnostics,
+            onRefresh: () => {
+              runRefresh("manual");
+            },
+          }),
+        );
+      }
+
+      if (amenityRoot) {
+        const preferredListing = listings.find((listing) => listing.lat != null && listing.lng != null) ?? listings[0] ?? null;
+        amenityRoot.render(
+          createElement(AmenityDebugPanel, {
+            lat: preferredListing?.lat ?? null,
+            lng: preferredListing?.lng ?? null,
+          }),
+        );
+      }
     };
 
     const runRefresh = (reason: string) => {
@@ -72,7 +86,7 @@ export default defineContentScript({
     };
 
     const removeStaleHosts = () => {
-      const staleHosts = [...document.querySelectorAll<HTMLElement>(DEBUG_HOST_SELECTOR)];
+      const staleHosts = [...document.querySelectorAll<HTMLElement>(HOST_SELECTOR)];
       if (!staleHosts.length) return;
 
       for (const host of staleHosts) {
@@ -136,7 +150,64 @@ export default defineContentScript({
       },
     });
 
+    const amenityUi = await createShadowRootUi(ctx, {
+      name: "property-scout-amenity-debug-panel",
+      position: "inline",
+      anchor: "html",
+      append: "last",
+      css: `
+        .psa-wrap { width: 84px; pointer-events: auto; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+        .psa-badge { border: 1px solid #334155; background: rgba(15, 23, 42, 0.92); color: #f8fafc; border-radius: 999px; padding: 8px 12px; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 8px 18px rgba(0,0,0,.35); }
+        .psa-panel { margin-top: 8px; width: 380px; max-height: 70vh; overflow-y: auto; border: 1px solid #334155; border-radius: 10px; background: rgba(2, 6, 23, 0.93); color: #f8fafc; padding: 12px; box-shadow: 0 18px 30px rgba(0,0,0,.45); }
+        .psa-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+        .psa-title { margin: 0; font-size: 12px; font-weight: 700; color: #a5f3fc; }
+        .psa-subtitle { margin: 3px 0 0; color: #cbd5e1; font-size: 11px; }
+        .psa-fetch { border: none; border-radius: 6px; background: #0e7490; color: #ecfeff; padding: 6px 10px; font-size: 11px; cursor: pointer; }
+        .psa-fetch:disabled { opacity: 0.55; cursor: not-allowed; }
+        .psa-mode-group { margin: 0 0 10px; border: 1px solid #334155; border-radius: 8px; padding: 8px; background: rgba(15, 23, 42, 0.5); }
+        .psa-legend { padding: 0 4px; font-size: 11px; color: #bae6fd; }
+        .psa-mode-row { display: flex; gap: 10px; }
+        .psa-mode-option { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #e2e8f0; }
+        .psa-results { display: grid; gap: 8px; }
+        .psa-category { border: 1px solid #334155; border-radius: 8px; background: rgba(15, 23, 42, 0.75); }
+        .psa-category-toggle { width: 100%; display: flex; align-items: center; justify-content: space-between; border: none; background: transparent; color: #f8fafc; padding: 8px; font-size: 12px; cursor: pointer; text-align: left; }
+        .psa-category-body { border-top: 1px solid #334155; padding: 8px; display: grid; gap: 8px; }
+        .psa-select-label { display: grid; gap: 4px; font-size: 11px; color: #cbd5e1; }
+        .psa-select { border: 1px solid #475569; border-radius: 6px; background: rgba(15, 23, 42, 0.9); color: #f8fafc; padding: 5px 7px; font-size: 11px; }
+        .psa-amenity-details { border: 1px solid #334155; border-radius: 6px; padding: 8px; background: rgba(30, 41, 59, 0.45); }
+        .psa-name { margin: 0 0 4px; font-size: 12px; font-weight: 700; color: #67e8f9; }
+        .psa-meta { margin: 0; font-size: 11px; color: #e2e8f0; }
+        .psa-empty { margin: 0; font-size: 11px; color: #94a3b8; }
+        .psa-error { margin: 0; font-size: 11px; color: #fca5a5; }
+        .psa-status { font-size: 10px; color: #fbbf24; }
+      `,
+      onMount: (container, _shadow, shadowHost) => {
+        shadowHost.id = AMENITY_HOST_ID;
+        shadowHost.dataset.propertyScoutPane = "amenity";
+        shadowHost.style.position = "fixed";
+        shadowHost.style.right = "398px";
+        shadowHost.style.bottom = "14px";
+        shadowHost.style.zIndex = "2147483647";
+        shadowHost.style.pointerEvents = "none";
+
+        const mountNode = document.createElement("div");
+        mountNode.style.pointerEvents = "auto";
+        container.appendChild(mountNode);
+        amenityRoot?.unmount();
+        amenityRoot = createRoot(mountNode);
+        rerender();
+        console.info("[PropertyScout] Amenity debug panel mounted");
+        return amenityRoot;
+      },
+      onRemove: (mountedRoot) => {
+        mountedRoot?.unmount();
+        amenityRoot = null;
+        console.info("[PropertyScout] Amenity debug panel unmounted");
+      },
+    });
+
     ui.autoMount();
+    amenityUi.autoMount();
     runRefresh("initial");
 
     const observer = new MutationObserver(() => {
@@ -151,6 +222,7 @@ export default defineContentScript({
         lastSearch = window.location.search;
         lastHash = window.location.hash;
         ui.autoMount();
+        amenityUi.autoMount();
         scheduleRefresh("route-change");
       }
     });
