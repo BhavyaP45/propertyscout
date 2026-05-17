@@ -52,6 +52,7 @@ extension/.wxt/
 
 # local tooling
 .cursor/
+cloudflare-worker/.wrangler/
 AGENTS.md
 .gitignore
 CLAUDE.md
