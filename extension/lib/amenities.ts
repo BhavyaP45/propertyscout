@@ -66,11 +66,17 @@ async function enrichCategoryWithTravelTimes(
 
   const amenities: NearbyAmenity[] = await Promise.all(
     sourceCategory.amenities.map(async (amenity, index) => {
-      const [driving, foot, bicycle] = await Promise.all([
-        queryOSRM(listingLat, listingLng, amenity.lat, amenity.lng, "driving"),
-        queryOSRM(listingLat, listingLng, amenity.lat, amenity.lng, "foot"),
-        queryOSRM(listingLat, listingLng, amenity.lat, amenity.lng, "bicycle"),
-      ]);
+      const driving = await queryOSRM(listingLat, listingLng, amenity.lat, amenity.lng, "driving");
+
+      // The OSRM public demo only has the driving profile compiled — foot
+      // and bicycle return identical driving data. Estimate from driving
+      // distance using average speeds: ~5 km/h walking, ~15 km/h cycling.
+      const foot = driving
+        ? { distanceM: driving.distanceM * 1.1, durationS: (driving.distanceM * 1.1) / (5 / 3.6) }
+        : null;
+      const bicycle = driving
+        ? { distanceM: driving.distanceM, durationS: driving.distanceM / (15 / 3.6) }
+        : null;
 
       return {
         name:

@@ -82,7 +82,7 @@ export function WaypointDebugPanel({ lat, lng }: Props) {
   return (
     <div className="psw-wrap">
       <button type="button" onClick={() => setExpanded((prev) => !prev)} className="psw-badge">
-        {"📍"} {waypoints.length}
+        WP {waypoints.length}
       </button>
 
       {expanded ? (
@@ -119,14 +119,11 @@ export function WaypointDebugPanel({ lat, lng }: Props) {
                 </div>
                 {wp.driving ? (
                   <p className="psw-meta">
-                    {"🚗"} {formatDistance(wp.driving.distanceM)} &middot; {formatDuration(wp.driving.durationS)} driving
+                    {formatDistance(wp.driving.distanceM)} &middot; {formatDuration(wp.driving.durationS)} driving
                   </p>
                 ) : (
-                  <p className="psw-warn">{"⚠"} OSRM failed &mdash; straight line only</p>
+                  <p className="psw-warn">OSRM failed</p>
                 )}
-                <p className="psw-meta">
-                  {"📏"} {formatDistance(wp.straightLineDistanceM)} straight line
-                </p>
               </div>
             ))}
           </div>
