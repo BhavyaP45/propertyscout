@@ -16,6 +16,16 @@ interface ProfileRow {
   onboarding_complete: boolean;
 }
 
+interface WaypointRow {
+  id: string;
+  label: string;
+  address: string;
+  lat: number;
+  lng: number;
+  place_type: string;
+  priority: number;
+}
+
 interface OsmTag {
   key: string;
   value: string;
@@ -154,6 +164,31 @@ async function getProfileForUser(userId: string, env: Env): Promise<ProfileRow |
 
   const rows = (await response.json()) as ProfileRow[];
   return rows[0] ?? null;
+}
+
+async function getWaypointsForUser(userId: string, env: Env): Promise<WaypointRow[]> {
+  const adminKey = getSupabaseAdminKey(env);
+  if (!adminKey) {
+    throw new Error("Missing Supabase admin key");
+  }
+
+  const query = new URLSearchParams({
+    select: "id,label,address,lat,lng,place_type,priority",
+    user_id: `eq.${userId}`,
+    order: "priority.desc,created_at.asc",
+  });
+  const response = await fetch(`${env.SUPABASE_URL}/rest/v1/waypoints?${query.toString()}`, {
+    headers: {
+      Authorization: `Bearer ${adminKey}`,
+      apikey: adminKey,
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Waypoints query failed (${response.status})`);
+  }
+
+  return (await response.json()) as WaypointRow[];
 }
 
 function sleep(ms: number): Promise<void> {
@@ -758,6 +793,35 @@ export default {
         });
       } catch {
         return jsonError("Failed to load profile", 500);
+      }
+    }
+
+    if (pathname === "/waypoints" && request.method === "GET") {
+      const publishableKey = getSupabasePublishableKey(env);
+      const adminKey = getSupabaseAdminKey(env);
+      if (!env.SUPABASE_URL || !publishableKey || !adminKey) {
+        return jsonError(
+          "Worker missing Supabase env vars: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY (or SUPABASE_ANON_KEY), SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY)",
+          500,
+        );
+      }
+
+      const authHeader = request.headers.get("Authorization");
+      const token = authHeader?.startsWith("Bearer ") ? authHeader.slice("Bearer ".length).trim() : "";
+      if (!token) {
+        return jsonError("Missing bearer token", 401);
+      }
+
+      const user = await validateJwtAndGetUser(token, env);
+      if (!user) {
+        return jsonError("Invalid or expired token", 401);
+      }
+
+      try {
+        const waypoints = await getWaypointsForUser(user.id, env);
+        return Response.json({ waypoints });
+      } catch {
+        return jsonError("Failed to load waypoints", 500);
       }
     }
 

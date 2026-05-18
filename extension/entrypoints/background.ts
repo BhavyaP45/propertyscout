@@ -1,8 +1,10 @@
 import { defineBackground } from "wxt/utils/define-background";
 import { getAuthToken, setAuthToken } from "../lib/auth";
-import { enrichAmenitiesWithTravelTimes } from "../lib/amenities";
-import type { AmenityResponse, ExtensionMessage, WorkerAmenitiesOverpassResponse } from "../lib/messages";
+import { enrichAmenitiesWithTravelTimes, queryOSRM } from "../lib/amenities";
+import { haversineDistanceM } from "../lib/geo";
+import type { AmenityResponse, ExtensionMessage, WaypointResponse, WorkerAmenitiesOverpassResponse } from "../lib/messages";
 import type { WorkerCategoryAmenityResult } from "../types/amenity";
+import type { Waypoint, WaypointWithTravel } from "../types/waypoint";
 
 const WORKER_URL = import.meta.env.WXT_PUBLIC_WORKER_URL ?? "http://localhost:3000";
 
@@ -245,6 +247,133 @@ async function handleFetchAmenities(
   }
 }
 
+async function fetchWaypointsFromWorker(token: string): Promise<Waypoint[]> {
+  let lastError: Error | null = null;
+  const candidates = getWorkerCandidates("/waypoints");
+  const attemptErrors: string[] = [];
+
+  for (const url of candidates) {
+    try {
+      const response = await fetch(url, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (response.status === 401) {
+        throw new Error("AUTH_EXPIRED");
+      }
+
+      if (!response.ok) {
+        const workerError = await parseErrorMessage(response);
+        throw new Error(`WAYPOINTS_FETCH_FAILED:${workerError} (${url})`);
+      }
+
+      const payload = (await response.json()) as { waypoints?: unknown };
+      if (!Array.isArray(payload.waypoints)) {
+        throw new Error(`WAYPOINTS_INVALID_RESPONSE (${url})`);
+      }
+
+      return payload.waypoints as Waypoint[];
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown fetch error";
+      if (message === "AUTH_EXPIRED") {
+        throw error instanceof Error ? error : new Error("AUTH_EXPIRED");
+      }
+      const attemptError = `WAYPOINTS_FETCH_FAILED:${message} (${url})`;
+      attemptErrors.push(attemptError);
+      lastError = new Error(attemptError);
+    }
+  }
+
+  const meaningfulError = attemptErrors.find((error) => !error.includes("Failed to fetch"));
+  if (meaningfulError) {
+    throw new Error(meaningfulError);
+  }
+
+  throw lastError ?? new Error("WAYPOINTS_FETCH_FAILED:Unknown error");
+}
+
+async function handleFetchWaypoints(
+  payload: { lat: number; lng: number },
+): Promise<WaypointResponse> {
+  if (!Number.isFinite(payload.lat) || !Number.isFinite(payload.lng)) {
+    return {
+      success: false,
+      error: "No coordinates available",
+      code: "NO_COORDINATES",
+    };
+  }
+
+  const token = await getAuthToken();
+  if (!token) {
+    return {
+      success: false,
+      error: "Not authenticated",
+      code: "AUTH_EXPIRED",
+    };
+  }
+
+  let waypoints: Waypoint[];
+  try {
+    waypoints = await fetchWaypointsFromWorker(token);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "UNKNOWN";
+    if (message === "AUTH_EXPIRED") {
+      return {
+        success: false,
+        error: "Authentication expired. Please sign in again.",
+        code: "AUTH_EXPIRED",
+      };
+    }
+    return {
+      success: false,
+      error: `Unable to fetch waypoints: ${message}`,
+      code: "NETWORK_ERROR",
+    };
+  }
+
+  if (!waypoints.length) {
+    return {
+      success: false,
+      error: "No waypoints saved",
+      code: "NO_WAYPOINTS",
+    };
+  }
+
+  const results: WaypointWithTravel[] = [];
+  for (const waypoint of waypoints) {
+    const straightLineDistanceM = haversineDistanceM(
+      payload.lat,
+      payload.lng,
+      waypoint.lat,
+      waypoint.lng,
+    );
+
+    let driving: WaypointWithTravel["driving"] = null;
+    try {
+      driving = await queryOSRM(
+        payload.lat,
+        payload.lng,
+        waypoint.lat,
+        waypoint.lng,
+        "driving",
+      );
+    } catch {
+      // OSRM failure — driving stays null
+    }
+
+    results.push({
+      ...waypoint,
+      straightLineDistanceM,
+      driving,
+    });
+  }
+
+  return { success: true, data: results };
+}
+
 export default defineBackground(() => {
   chrome.runtime.onMessageExternal.addListener((message: ExtensionMessage, _sender, sendResponse) => {
     if (message.type === "AUTH_TOKEN" && typeof message.token === "string") {
@@ -262,6 +391,11 @@ export default defineBackground(() => {
 
     if (message.type === "FETCH_AMENITIES") {
       void handleFetchAmenities(message.payload, sender.tab?.id).then(sendResponse);
+      return true;
+    }
+
+    if (message.type === "FETCH_WAYPOINTS") {
+      void handleFetchWaypoints(message.payload).then(sendResponse);
       return true;
     }
 

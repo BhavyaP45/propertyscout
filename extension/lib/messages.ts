@@ -1,12 +1,14 @@
 import type { ListingData } from "../types/listing";
 import type { ScoreResult } from "../types/score";
 import type { CategoryAmenityResult, WorkerCategoryAmenityResult } from "../types/amenity";
+import type { WaypointWithTravel } from "../types/waypoint";
 
 export type ExtensionMessage =
   | { type: "SCORE_LISTING"; payload: ListingData }
   | { type: "AUTH_TOKEN"; token: string }
   | { type: "GET_AUTH_STATUS" }
-  | { type: "FETCH_AMENITIES"; payload: { lat: number; lng: number; requestId?: string } };
+  | { type: "FETCH_AMENITIES"; payload: { lat: number; lng: number; requestId?: string } }
+  | { type: "FETCH_WAYPOINTS"; payload: { lat: number; lng: number } };
 
 export type ScoreResponse =
   | { success: true; data: ScoreResult; cached: boolean }
@@ -27,6 +29,14 @@ export type AmenityResponse =
 export type WorkerAmenitiesOverpassResponse =
   | { data: WorkerCategoryAmenityResult[] }
   | { error: string };
+
+export type WaypointResponse =
+  | { success: true; data: WaypointWithTravel[] }
+  | {
+      success: false;
+      error: string;
+      code: "AUTH_EXPIRED" | "NO_WAYPOINTS" | "NO_COORDINATES" | "NETWORK_ERROR" | "UNKNOWN";
+    };
 
 export type AmenityProgressMessage = {
   type: "FETCH_AMENITIES_PROGRESS";

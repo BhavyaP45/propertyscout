@@ -4,12 +4,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 import { AmenityDebugPanel } from "../components/AmenityDebugPanel";
 import { DebugPanel } from "../components/DebugPanel";
+import { WaypointDebugPanel } from "../components/WaypointDebugPanel";
 import { RealtorListingExtractor, type ExtractionDiagnostics } from "../lib/extract";
 import type { ListingData } from "../types/listing";
 import "../assets/realtor-ui.css";
 
 const DEBUG_HOST_ID = "property-scout-debug-pane-host";
 const AMENITY_HOST_ID = "property-scout-amenity-pane-host";
+const WAYPOINT_HOST_ID = "property-scout-waypoint-pane-host";
 const HOST_SELECTOR = `[data-property-scout-pane]`;
 const REFRESH_DEBOUNCE_MS = 180;
 
@@ -25,6 +27,7 @@ export default defineContentScript({
 
     let root: Root | null = null;
     let amenityRoot: Root | null = null;
+    let waypointRoot: Root | null = null;
     let listings: ListingData[] = extractor.getListings();
     let diagnostics: ExtractionDiagnostics = extractor.getDiagnostics();
     let lastPathname = window.location.pathname;
@@ -49,6 +52,16 @@ export default defineContentScript({
         const preferredListing = listings.find((listing) => listing.lat != null && listing.lng != null) ?? listings[0] ?? null;
         amenityRoot.render(
           createElement(AmenityDebugPanel, {
+            lat: preferredListing?.lat ?? null,
+            lng: preferredListing?.lng ?? null,
+          }),
+        );
+      }
+
+      if (waypointRoot) {
+        const preferredListing = listings.find((listing) => listing.lat != null && listing.lng != null) ?? listings[0] ?? null;
+        waypointRoot.render(
+          createElement(WaypointDebugPanel, {
             lat: preferredListing?.lat ?? null,
             lng: preferredListing?.lng ?? null,
           }),
@@ -206,8 +219,59 @@ export default defineContentScript({
       },
     });
 
+    const waypointUi = await createShadowRootUi(ctx, {
+      name: "property-scout-waypoint-debug-panel",
+      position: "inline",
+      anchor: "html",
+      append: "last",
+      css: `
+        .psw-wrap { width: 84px; pointer-events: auto; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+        .psw-badge { border: 1px solid #334155; background: rgba(15, 23, 42, 0.92); color: #f8fafc; border-radius: 999px; padding: 8px 12px; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 8px 18px rgba(0,0,0,.35); }
+        .psw-panel { margin-top: 8px; width: 350px; max-height: 70vh; overflow-y: auto; border: 1px solid #334155; border-radius: 10px; background: rgba(2, 6, 23, 0.93); color: #f8fafc; padding: 12px; box-shadow: 0 18px 30px rgba(0,0,0,.45); }
+        .psw-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+        .psw-title { margin: 0; font-size: 12px; font-weight: 700; color: #a5f3fc; }
+        .psw-subtitle { margin: 3px 0 0; color: #cbd5e1; font-size: 11px; }
+        .psw-fetch { border: none; border-radius: 6px; background: #0e7490; color: #ecfeff; padding: 6px 10px; font-size: 11px; cursor: pointer; }
+        .psw-fetch:disabled { opacity: 0.55; cursor: not-allowed; }
+        .psw-results { display: grid; gap: 8px; }
+        .psw-card { border: 1px solid #334155; border-radius: 8px; background: rgba(15, 23, 42, 0.75); padding: 8px; }
+        .psw-card-header { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; flex-wrap: wrap; }
+        .psw-stars { color: #fbbf24; font-size: 11px; letter-spacing: 1px; }
+        .psw-label { font-size: 12px; font-weight: 700; color: #67e8f9; }
+        .psw-type { font-size: 10px; color: #94a3b8; background: rgba(51, 65, 85, 0.6); border-radius: 4px; padding: 1px 5px; }
+        .psw-meta { margin: 2px 0 0; font-size: 11px; color: #e2e8f0; }
+        .psw-warn { margin: 2px 0 0; font-size: 11px; color: #fbbf24; }
+        .psw-empty { margin: 0; font-size: 11px; color: #94a3b8; }
+        .psw-error { margin: 0 0 8px; font-size: 11px; color: #fca5a5; }
+      `,
+      onMount: (container, _shadow, shadowHost) => {
+        shadowHost.id = WAYPOINT_HOST_ID;
+        shadowHost.dataset.propertyScoutPane = "waypoint";
+        shadowHost.style.position = "fixed";
+        shadowHost.style.right = "796px";
+        shadowHost.style.bottom = "14px";
+        shadowHost.style.zIndex = "2147483647";
+        shadowHost.style.pointerEvents = "none";
+
+        const mountNode = document.createElement("div");
+        mountNode.style.pointerEvents = "auto";
+        container.appendChild(mountNode);
+        waypointRoot?.unmount();
+        waypointRoot = createRoot(mountNode);
+        rerender();
+        console.info("[PropertyScout] Waypoint debug panel mounted");
+        return waypointRoot;
+      },
+      onRemove: (mountedRoot) => {
+        mountedRoot?.unmount();
+        waypointRoot = null;
+        console.info("[PropertyScout] Waypoint debug panel unmounted");
+      },
+    });
+
     ui.autoMount();
     amenityUi.autoMount();
+    waypointUi.autoMount();
     runRefresh("initial");
 
     const observer = new MutationObserver(() => {
@@ -223,6 +287,7 @@ export default defineContentScript({
         lastHash = window.location.hash;
         ui.autoMount();
         amenityUi.autoMount();
+        waypointUi.autoMount();
         scheduleRefresh("route-change");
       }
     });
