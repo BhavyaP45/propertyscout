@@ -4,14 +4,18 @@ import { createRoot, type Root } from "react-dom/client";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 import { AmenityDebugPanel } from "../components/AmenityDebugPanel";
 import { DebugPanel } from "../components/DebugPanel";
+import { ScoreButton } from "../components/ScoreButton";
+import { ScorePanel } from "../components/ScorePanel";
 import { WaypointDebugPanel } from "../components/WaypointDebugPanel";
 import { RealtorListingExtractor, type ExtractionDiagnostics } from "../lib/extract";
 import type { ListingData } from "../types/listing";
+import type { ScoreResult } from "../types/score";
 import "../assets/realtor-ui.css";
 
 const DEBUG_HOST_ID = "property-scout-debug-pane-host";
 const AMENITY_HOST_ID = "property-scout-amenity-pane-host";
 const WAYPOINT_HOST_ID = "property-scout-waypoint-pane-host";
+const SCORE_HOST_ID = "property-scout-score-host";
 const HOST_SELECTOR = `[data-property-scout-pane]`;
 const REFRESH_DEBOUNCE_MS = 180;
 
@@ -28,6 +32,8 @@ export default defineContentScript({
     let root: Root | null = null;
     let amenityRoot: Root | null = null;
     let waypointRoot: Root | null = null;
+    let scoreRoot: Root | null = null;
+    let currentScoreResult: ScoreResult | null = null;
     let listings: ListingData[] = extractor.getListings();
     let diagnostics: ExtractionDiagnostics = extractor.getDiagnostics();
     let lastPathname = window.location.pathname;
@@ -65,6 +71,24 @@ export default defineContentScript({
             lat: preferredListing?.lat ?? null,
             lng: preferredListing?.lng ?? null,
           }),
+        );
+      }
+
+      if (scoreRoot) {
+        const preferredListing = listings.find((listing) => listing.lat != null && listing.lng != null) ?? listings[0] ?? null;
+        const listingData: ListingData = preferredListing ?? { address: "", propertyType: null, description: null, lat: null, lng: null, mlsNumber: null };
+        scoreRoot.render(
+          createElement("div", { className: "pss-wrap" },
+            createElement(ScoreButton, {
+              listingData,
+              onScored: (result: ScoreResult) => {
+                currentScoreResult = result;
+                rerender();
+              },
+              onError: () => {},
+            }),
+            currentScoreResult ? createElement(ScorePanel, { result: currentScoreResult }) : null,
+          ),
         );
       }
     };
@@ -269,9 +293,63 @@ export default defineContentScript({
       },
     });
 
+    const scoreUi = await createShadowRootUi(ctx, {
+      name: "property-scout-score-panel",
+      position: "inline",
+      anchor: "html",
+      append: "last",
+      css: `
+        .pss-wrap { pointer-events: auto; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+        .pss-btn { border: none; border-radius: 8px; background: #0e7490; color: #ecfeff; padding: 8px 16px; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+        .pss-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+        .pss-btn-loading { animation: pss-pulse 1.5s ease-in-out infinite; }
+        @keyframes pss-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.85; } }
+        .pss-panel { margin-top: 8px; width: 320px; border: 1px solid #334155; border-radius: 10px; background: rgba(2, 6, 23, 0.95); color: #f8fafc; padding: 0; box-shadow: 0 18px 30px rgba(0,0,0,.45); overflow: hidden; }
+        .pss-panel-header { width: 100%; display: flex; align-items: center; justify-content: space-between; border: none; background: transparent; color: #f8fafc; padding: 10px 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
+        .pss-score-label { color: #a5f3fc; }
+        .pss-collapse-toggle { color: #94a3b8; font-size: 16px; }
+        .pss-bar-track { height: 4px; background: #1e293b; }
+        .pss-bar-fill { height: 100%; border-radius: 2px; transition: width 0.3s ease; }
+        .pss-detail { padding: 10px 12px; }
+        .pss-section { margin-bottom: 10px; }
+        .pss-section:last-child { margin-bottom: 0; }
+        .pss-section-title { margin: 0 0 6px; font-size: 11px; font-weight: 700; color: #bae6fd; }
+        .pss-item { margin: 0 0 3px; font-size: 11px; color: #e2e8f0; }
+        .pss-good { color: #4ade80; font-weight: 700; }
+        .pss-bad { color: #f87171; font-weight: 700; }
+        .pss-partial { color: #fbbf24; font-weight: 700; }
+        .pss-neutral { color: #94a3b8; font-weight: 700; }
+        .pss-empty { margin: 0; font-size: 11px; color: #94a3b8; }
+      `,
+      onMount: (container, _shadow, shadowHost) => {
+        shadowHost.id = SCORE_HOST_ID;
+        shadowHost.dataset.propertyScoutPane = "score";
+        shadowHost.style.position = "fixed";
+        shadowHost.style.right = "14px";
+        shadowHost.style.top = "14px";
+        shadowHost.style.zIndex = "2147483647";
+        shadowHost.style.pointerEvents = "none";
+
+        const mountNode = document.createElement("div");
+        mountNode.style.pointerEvents = "auto";
+        container.appendChild(mountNode);
+        scoreRoot?.unmount();
+        scoreRoot = createRoot(mountNode);
+        rerender();
+        console.info("[PropertyScout] Score panel mounted");
+        return scoreRoot;
+      },
+      onRemove: (mountedRoot) => {
+        mountedRoot?.unmount();
+        scoreRoot = null;
+        console.info("[PropertyScout] Score panel unmounted");
+      },
+    });
+
     ui.autoMount();
     amenityUi.autoMount();
     waypointUi.autoMount();
+    scoreUi.autoMount();
     runRefresh("initial");
 
     const observer = new MutationObserver(() => {
@@ -285,9 +363,11 @@ export default defineContentScript({
         lastPathname = window.location.pathname;
         lastSearch = window.location.search;
         lastHash = window.location.hash;
+        currentScoreResult = null;
         ui.autoMount();
         amenityUi.autoMount();
         waypointUi.autoMount();
+        scoreUi.autoMount();
         scheduleRefresh("route-change");
       }
     });

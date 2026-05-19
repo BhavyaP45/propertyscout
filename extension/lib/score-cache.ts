@@ -1,0 +1,27 @@
+import type { ScoreResult } from "../types/score";
+
+interface CachedScore {
+  result: ScoreResult;
+  timestamp: number;
+}
+
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+export async function getCachedScore(key: string): Promise<ScoreResult | null> {
+  const cacheKey = `score:${key}`;
+  const data = await chrome.storage.local.get(cacheKey);
+  const cached = data[cacheKey] as CachedScore | undefined;
+  if (!cached) return null;
+  if (Date.now() - cached.timestamp > CACHE_TTL_MS) {
+    await chrome.storage.local.remove(cacheKey);
+    return null;
+  }
+  return cached.result;
+}
+
+export async function setCachedScore(key: string, result: ScoreResult): Promise<void> {
+  const cacheKey = `score:${key}`;
+  await chrome.storage.local.set({
+    [cacheKey]: { result, timestamp: Date.now() } satisfies CachedScore,
+  });
+}

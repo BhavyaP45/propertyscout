@@ -2,8 +2,11 @@ import { defineBackground } from "wxt/utils/define-background";
 import { getAuthToken, setAuthToken } from "../lib/auth";
 import { enrichAmenitiesWithTravelTimes, queryOSRM } from "../lib/amenities";
 import { haversineDistanceM } from "../lib/geo";
-import type { AmenityResponse, ExtensionMessage, WaypointResponse, WorkerAmenitiesOverpassResponse } from "../lib/messages";
+import { getCachedScore, setCachedScore } from "../lib/score-cache";
+import type { AmenityResponse, ExtensionMessage, ScoreResponse, WaypointResponse, WorkerAmenitiesOverpassResponse } from "../lib/messages";
 import type { WorkerCategoryAmenityResult } from "../types/amenity";
+import type { ListingData } from "../types/listing";
+import type { ScoreResult } from "../types/score";
 import type { Waypoint, WaypointWithTravel } from "../types/waypoint";
 
 const WORKER_URL = import.meta.env.WXT_PUBLIC_WORKER_URL ?? "http://localhost:3000";
@@ -374,6 +377,106 @@ async function handleFetchWaypoints(
   return { success: true, data: results };
 }
 
+async function fetchScoreFromWorker(
+  token: string,
+  payload: ListingData,
+): Promise<ScoreResult> {
+  let lastError: Error | null = null;
+  const candidates = getWorkerCandidates("/score");
+  const attemptErrors: string[] = [];
+
+  for (const url of candidates) {
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          address: payload.address,
+          lat: payload.lat,
+          lng: payload.lng,
+          mlsNumber: payload.mlsNumber,
+          description: payload.description,
+        }),
+      });
+
+      if (response.status === 401) {
+        throw new Error("AUTH_EXPIRED");
+      }
+
+      if (response.status === 429) {
+        throw new Error("RATE_LIMITED");
+      }
+
+      if (!response.ok) {
+        const errorPayload = (await response.json().catch(() => ({}))) as { error?: string; code?: string };
+        if (errorPayload.code === "PROFILE_INCOMPLETE") {
+          throw new Error("PROFILE_INCOMPLETE");
+        }
+        throw new Error(`SCORE_FETCH_FAILED:${errorPayload.error ?? `HTTP ${response.status}`} (${url})`);
+      }
+
+      return (await response.json()) as ScoreResult;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown error";
+      if (message === "AUTH_EXPIRED" || message === "RATE_LIMITED" || message === "PROFILE_INCOMPLETE") {
+        throw error instanceof Error ? error : new Error(message);
+      }
+      const attemptError = `SCORE_FETCH_FAILED:${message} (${url})`;
+      attemptErrors.push(attemptError);
+      lastError = new Error(attemptError);
+    }
+  }
+
+  const meaningfulError = attemptErrors.find((error) => !error.includes("Failed to fetch"));
+  if (meaningfulError) {
+    throw new Error(meaningfulError);
+  }
+
+  throw lastError ?? new Error("SCORE_FETCH_FAILED:Unknown error");
+}
+
+async function handleScoreListing(payload: ListingData): Promise<ScoreResponse> {
+  if (!Number.isFinite(payload.lat) || !Number.isFinite(payload.lng)) {
+    return {
+      success: false,
+      error: "No coordinates available for this listing",
+      code: "UNKNOWN",
+    };
+  }
+
+  const cacheKey = payload.mlsNumber ?? payload.address;
+  const cached = await getCachedScore(cacheKey);
+  if (cached) {
+    return { success: true, data: cached, cached: true };
+  }
+
+  const token = await getAuthToken();
+  if (!token) {
+    return { success: false, error: "Not authenticated", code: "AUTH_EXPIRED" };
+  }
+
+  try {
+    const result = await fetchScoreFromWorker(token, payload);
+    await setCachedScore(cacheKey, result);
+    return { success: true, data: result, cached: false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "UNKNOWN";
+    if (message === "AUTH_EXPIRED") {
+      return { success: false, error: "Authentication expired. Please sign in again.", code: "AUTH_EXPIRED" };
+    }
+    if (message === "RATE_LIMITED") {
+      return { success: false, error: "Daily scoring limit reached", code: "RATE_LIMITED" };
+    }
+    if (message === "PROFILE_INCOMPLETE") {
+      return { success: false, error: "Complete your profile to score listings", code: "PROFILE_INCOMPLETE" };
+    }
+    return { success: false, error: `Unable to score listing: ${message}`, code: "NETWORK_ERROR" };
+  }
+}
+
 export default defineBackground(() => {
   chrome.runtime.onMessageExternal.addListener((message: ExtensionMessage, _sender, sendResponse) => {
     if (message.type === "AUTH_TOKEN" && typeof message.token === "string") {
@@ -396,6 +499,11 @@ export default defineBackground(() => {
 
     if (message.type === "FETCH_WAYPOINTS") {
       void handleFetchWaypoints(message.payload).then(sendResponse);
+      return true;
+    }
+
+    if (message.type === "SCORE_LISTING") {
+      void handleScoreListing(message.payload).then(sendResponse);
       return true;
     }
 

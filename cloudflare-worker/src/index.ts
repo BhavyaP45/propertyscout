@@ -1,3 +1,7 @@
+import { fetchDrivingRoute } from "./osrm";
+import { calculateWaypointProximityScore, calculateAmenityScore, calculateTotalScore } from "./scoring";
+import type { ScoreRequest, ScoreResponse } from "./types";
+
 export interface Env {
   APP_ENV: string;
   SUPABASE_URL: string;
@@ -872,6 +876,77 @@ export default {
         return Response.json({ data: results });
       } catch {
         return jsonError("Failed to fetch amenities", 500);
+      }
+    }
+
+    if (pathname === "/score" && request.method === "POST") {
+      const publishableKey = getSupabasePublishableKey(env);
+      const adminKey = getSupabaseAdminKey(env);
+      if (!env.SUPABASE_URL || !publishableKey || !adminKey) {
+        return jsonError(
+          "Worker missing Supabase env vars: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY (or SUPABASE_ANON_KEY), SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY)",
+          500,
+        );
+      }
+
+      const authHeader = request.headers.get("Authorization");
+      const token = authHeader?.startsWith("Bearer ") ? authHeader.slice("Bearer ".length).trim() : "";
+      if (!token) {
+        return jsonError("Missing bearer token", 401);
+      }
+
+      const user = await validateJwtAndGetUser(token, env);
+      if (!user) {
+        return jsonError("Invalid or expired token", 401);
+      }
+
+      const payload = (await request.json().catch(() => null)) as Partial<ScoreRequest> | null;
+      if (!payload || typeof payload.address !== "string" || !payload.address.trim()) {
+        return jsonError("Missing required fields: lat, lng, address", 400);
+      }
+      const lat = typeof payload.lat === "number" ? payload.lat : Number.NaN;
+      const lng = typeof payload.lng === "number" ? payload.lng : Number.NaN;
+      const coordinateError = validateListingCoordinates(lat, lng);
+      if (coordinateError) {
+        return jsonError("Missing required fields: lat, lng, address", 400);
+      }
+
+      try {
+        const profile = await getProfileForUser(user.id, env);
+        if (!profile || !profile.onboarding_complete) {
+          return Response.json({ error: "Onboarding not complete", code: "PROFILE_INCOMPLETE" }, { status: 400 });
+        }
+
+        const factors = Array.isArray(profile.processed_factors) ? profile.processed_factors.filter(isProcessedFactor) : [];
+        if (!factors.length) {
+          return Response.json({ error: "No preference factors found", code: "PROFILE_INCOMPLETE" }, { status: 400 });
+        }
+
+        const waypoints = await getWaypointsForUser(user.id, env);
+
+        // OSRM driving routes — sequential per CLAUDE.md
+        const waypointsWithRoutes = [];
+        for (const wp of waypoints) {
+          const route = await fetchDrivingRoute(lat, lng, wp.lat, wp.lng);
+          waypointsWithRoutes.push({
+            label: wp.label,
+            placeType: wp.place_type,
+            priority: wp.priority,
+            drivingDurationS: route?.durationS ?? null,
+            drivingDistanceM: route?.distanceM ?? null,
+          });
+        }
+
+        // Amenities via Overpass — sequential with delay (existing pattern)
+        const amenityResults = await fetchAmenitiesForFactors(lat, lng, factors);
+
+        const waypointResult = calculateWaypointProximityScore(waypointsWithRoutes);
+        const amenityResult = calculateAmenityScore(amenityResults);
+        const scoreResponse: ScoreResponse = calculateTotalScore(waypointResult, amenityResult);
+
+        return Response.json(scoreResponse);
+      } catch {
+        return jsonError("Scoring failed", 500);
       }
     }
 
