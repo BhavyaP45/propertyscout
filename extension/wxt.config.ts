@@ -1,7 +1,7 @@
 import { defineConfig } from "wxt";
 
 export default defineConfig({
-  extensionApi: "chrome",
+  browser: "chrome",
   modules: ["@wxt-dev/module-react"],
   manifest: {
     name: "Property Scout",

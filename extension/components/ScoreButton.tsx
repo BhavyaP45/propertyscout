@@ -24,6 +24,7 @@ export function ScoreButton({ listingData, onScored, onError }: ScoreButtonProps
   const [state, setState] = useState<ButtonState>("idle");
 
   const hasCoords = Number.isFinite(listingData.lat) && Number.isFinite(listingData.lng);
+  const isLoading = state === "loading";
   const canClick = hasCoords && (state === "idle" || state === "error");
 
   const handleClick = () => {
@@ -66,8 +67,8 @@ export function ScoreButton({ listingData, onScored, onError }: ScoreButtonProps
   return (
     <button
       type="button"
-      className={`pss-btn ${state === "loading" ? "pss-btn-loading" : ""}`}
-      disabled={!canClick || state === "loading"}
+      className={`pss-btn ${isLoading ? "pss-btn-loading" : ""}`}
+      disabled={!canClick || isLoading}
       onClick={handleClick}
       title={!hasCoords ? "No coordinates available" : STATE_LABELS[state]}
     >
