@@ -13,6 +13,16 @@ const HOST_SELECTOR = `[data-property-scout-pane]`;
 const REFRESH_DEBOUNCE_MS = 180;
 
 const SIDEBAR_CSS = `
+  :host {
+    position: fixed !important;
+    right: 14px !important;
+    top: 14px !important;
+    z-index: 2147483647 !important;
+    pointer-events: none !important;
+    width: auto !important;
+    height: auto !important;
+    display: block !important;
+  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
   .sb-float-wrap { pointer-events: auto; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -199,11 +209,7 @@ export default defineContentScript({
       onMount: (container, _shadow, shadowHost) => {
         shadowHost.id = "property-scout-sidebar-host";
         shadowHost.dataset.propertyScoutPane = "sidebar";
-        shadowHost.style.position = "fixed";
-        shadowHost.style.right = "14px";
-        shadowHost.style.top = "14px";
-        shadowHost.style.zIndex = "2147483647";
-        shadowHost.style.pointerEvents = "none";
+        shadowHost.style.cssText = "position: fixed !important; right: 14px !important; top: 14px !important; z-index: 2147483647 !important; pointer-events: none !important; width: auto !important; height: auto !important; display: block !important;";
 
         const mountNode = document.createElement("div");
         mountNode.style.pointerEvents = "auto";
