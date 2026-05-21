@@ -87,6 +87,32 @@ const SIDEBAR_CSS = `
   .sb-neutral { color: #64748b; font-weight: 700; flex-shrink: 0; width: 12px; text-align: center; }
 
   .sb-empty { font-size: 11px; color: #64748b; padding: 6px 0; }
+
+  .sb-header-actions { display: flex; align-items: center; gap: 6px; }
+  .sb-dev-btn { border: 1px solid #334155; border-radius: 4px; background: transparent; color: #475569; font-size: 10px; font-weight: 700; padding: 2px 6px; cursor: pointer; letter-spacing: 0.5px; transition: color 0.15s, border-color 0.15s, background 0.15s; }
+  .sb-dev-btn:hover { color: #94a3b8; border-color: #475569; }
+  .sb-dev-btn-on { color: #67e8f9; border-color: #0e7490; background: rgba(14, 116, 144, 0.15); }
+
+  .sb-dev-toggle-mini { display: block; margin-top: 6px; border: 1px solid #334155; border-radius: 6px; background: rgba(2, 6, 23, 0.85); color: #475569; font-size: 10px; font-weight: 700; padding: 4px 10px; cursor: pointer; letter-spacing: 0.5px; transition: color 0.15s; }
+  .sb-dev-toggle-mini:hover { color: #94a3b8; }
+
+  .sb-dev { margin-top: 14px; border-top: 1px solid #1e293b; padding-top: 12px; }
+  .sb-dev-block { margin-bottom: 10px; border: 1px solid #1e293b; border-radius: 8px; padding: 8px 10px; background: rgba(15, 23, 42, 0.4); }
+  .sb-dev-block:last-child { margin-bottom: 0; }
+  .sb-dev-block-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .sb-dev-block-title { font-size: 11px; font-weight: 700; color: #67e8f9; }
+  .sb-dev-refresh { border: none; border-radius: 4px; background: #0e7490; color: #ecfeff; padding: 2px 8px; font-size: 10px; cursor: pointer; }
+  .sb-dev-grid { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 11px; color: #cbd5e1; }
+  .sb-dev-mono { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 10px; word-break: break-all; }
+
+  .sb-dev-listing { margin-top: 6px; border: 1px solid #1e293b; border-radius: 6px; padding: 6px 8px; background: rgba(15, 23, 42, 0.5); }
+  .sb-dev-listing-title { display: block; font-size: 11px; font-weight: 700; color: #a5f3fc; margin-bottom: 4px; }
+  .sb-dev-field-grid { display: grid; gap: 3px; }
+  .sb-dev-field-row { display: grid; grid-template-columns: 80px 1fr; gap: 6px; font-size: 11px; }
+  .sb-dev-field-key { color: #64748b; }
+  .sb-dev-field-val { color: #e2e8f0; word-break: break-word; display: flex; flex-direction: column; gap: 1px; }
+  .sb-dev-field-source { color: #7dd3fc; font-size: 10px; opacity: 0.75; font-style: italic; }
+  .sb-dev-null { color: #fbbf24; }
 `;
 
 export default defineContentScript({
@@ -121,7 +147,13 @@ export default defineContentScript({
       const preferredListing = listings.find((l) => l.lat != null && l.lng != null) ?? listings[0] ?? null;
       const listingData: ListingData = preferredListing ?? { address: "", propertyType: null, description: null, lat: null, lng: null, mlsNumber: null };
       sidebarRoot.render(
-        createElement(Sidebar, { listingData, key: sidebarKey }),
+        createElement(Sidebar, {
+          listingData,
+          listings,
+          diagnostics,
+          onRefresh: () => runRefresh("manual"),
+          key: sidebarKey,
+        }),
       );
     };
 

@@ -418,9 +418,11 @@ function listingFromDetailPage(): CandidateListing | null {
   const address = normalizeAddress({ streetAddress: addressRaw ?? "" });
   if (!address) return null;
 
-  const propertyType =
+  const propertyTypeRaw =
     firstText(document, DETAIL_TYPE_SELECTORS) ||
-    factFirst(facts, ["property type", "type", "building type", "style"]);
+    factFirst(facts, ["property type", "type", "style"]);
+  const buildingTypeRaw = factFirst(facts, ["building type"]);
+  const propertyType = combinePropertyAndBuildingType(propertyTypeRaw, buildingTypeRaw);
 
   const description =
     firstDescriptionFromSelectors(document) ||
@@ -475,11 +477,15 @@ function listingsFromInlineScripts(): { listings: CandidateListing[]; scriptsSca
       firstMatch(normalizedText, /"AddressText"\s*:\s*"([^"]+)"/) ||
       firstMatch(normalizedText, /"streetAddress"\s*:\s*"([^"]+)"/i);
     const address = parseAddressText(rawAddressText);
-    const propertyType =
+    const propertyTypeRaw =
       firstMatch(normalizedText, /"PropertyType"\s*:\s*"([^"]+)"/i) ||
       firstMatch(normalizedText, /"Type"\s*:\s*"([^"]+)"/) ||
+      "";
+    const buildingTypeRaw =
+      firstMatch(normalizedText, /"BuildingType"\s*:\s*"([^"]+)"/i) ||
       firstMatch(normalizedText, /"Building"\s*:\s*\{[^}]*"Type"\s*:\s*"([^"]+)"/i) ||
-      null;
+      "";
+    const propertyType = combinePropertyAndBuildingType(propertyTypeRaw, buildingTypeRaw) || null;
     const description =
       firstMatch(normalizedText, /"PublicRemarks"\s*:\s*"([^"]{20,})"/i) ||
       firstMatch(normalizedText, /"Description"\s*:\s*"([^"]{20,})"/i) ||
@@ -678,6 +684,32 @@ function extractLabeledValues(root: ParentNode): Record<string, string[]> {
     const label = cleanText(dt.textContent ?? "");
     const value = cleanText(dt.nextElementSibling?.textContent ?? "");
     pushValue(label, value);
+  }
+
+  // Realtor.ca Property Summary: bold/strong labels with sibling or child values
+  for (const label of root.querySelectorAll("strong, b, [class*='abel'], [class*='title']")) {
+    const labelText = cleanText(label.textContent ?? "");
+    if (!labelText || labelText.length > 40 || labelText.length < 3) continue;
+    // Check for an adjacent sibling with the value
+    const sibling = label.nextElementSibling;
+    if (sibling) {
+      const siblingText = cleanText(sibling.textContent ?? "");
+      if (siblingText && siblingText !== labelText) {
+        pushValue(labelText, siblingText);
+        continue;
+      }
+    }
+    // Check parent for a following text node or next child
+    const parent = label.parentElement;
+    if (parent) {
+      const parentText = cleanText(parent.textContent ?? "");
+      const valueAfterLabel = parentText.startsWith(labelText)
+        ? cleanText(parentText.slice(labelText.length))
+        : "";
+      if (valueAfterLabel) {
+        pushValue(labelText, valueAfterLabel);
+      }
+    }
   }
 
   for (const row of root.querySelectorAll("li, p, div, span")) {
@@ -915,6 +947,17 @@ function parseGeocodeResponse(
     lat: (top.lat ?? null) as number | string,
     lng: (top.lon ?? null) as number | string,
   };
+}
+
+function combinePropertyAndBuildingType(propertyType: string, buildingType: string): string {
+  const pt = cleanText(propertyType);
+  const bt = cleanText(buildingType);
+  if (!pt && !bt) return "";
+  if (!bt) return pt;
+  if (!pt) return bt;
+  // If they're the same (case-insensitive), just return one
+  if (pt.toLowerCase() === bt.toLowerCase()) return pt;
+  return `${pt} / ${bt}`;
 }
 
 function sleep(ms: number): Promise<void> {

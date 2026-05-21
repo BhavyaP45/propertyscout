@@ -1,13 +1,26 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { ScoreResponse } from "../lib/messages";
+import type { ExtractionDiagnostics } from "../lib/extract";
 import type { ListingData } from "../types/listing";
 import type { ScoreResult, WaypointScoreDetail, CategoryScoreDetail } from "../types/score";
 
 interface SidebarProps {
   listingData: ListingData;
+  listings: ListingData[];
+  diagnostics: ExtractionDiagnostics;
+  onRefresh: () => void;
 }
 
 type ScoreState = "idle" | "loading" | "error" | "auth_expired" | "rate_limited" | "profile_incomplete";
+
+const FIELD_KEYS: Array<keyof ListingData> = [
+  "address",
+  "propertyType",
+  "description",
+  "lat",
+  "lng",
+  "mlsNumber",
+];
 
 const formatDuration = (seconds: number): string => {
   if (!Number.isFinite(seconds)) return "n/a";
@@ -48,6 +61,11 @@ const STATE_LABELS: Record<ScoreState, string> = {
   profile_incomplete: "Complete profile first",
 };
 
+const listingKey = (listing: ListingData) =>
+  listing.mlsNumber?.trim().toLowerCase() || listing.address.trim().toLowerCase();
+
+/* ---------- sub-components ---------- */
+
 function WaypointRow({ wp }: { wp: WaypointScoreDetail }) {
   const indicator = wp.drivingDurationS === null ? "—" : wp.commuteScore > 0.5 ? "+" : "-";
   const indicatorClass = wp.drivingDurationS === null ? "sb-neutral" : wp.commuteScore > 0.5 ? "sb-good" : "sb-bad";
@@ -70,13 +88,9 @@ function WaypointRow({ wp }: { wp: WaypointScoreDetail }) {
           <span className="sb-muted">Route unavailable</span>
         )}
         <span className="sb-sep">|</span>
-        <span className="sb-muted">
-          {"*".repeat(wp.priority)} priority
-        </span>
+        <span className="sb-muted">{"*".repeat(wp.priority)} priority</span>
         <span className="sb-sep">|</span>
-        <span className="sb-muted">
-          score: {(wp.commuteScore * 100).toFixed(0)}%
-        </span>
+        <span className="sb-muted">score: {(wp.commuteScore * 100).toFixed(0)}%</span>
       </div>
     </div>
   );
@@ -87,7 +101,7 @@ function AmenityRow({ cat }: { cat: CategoryScoreDetail }) {
     return (
       <div className="sb-row">
         <div className="sb-row-main">
-          <span className="sb-neutral">—</span>
+          <span className="sb-neutral">{"—"}</span>
           <span className="sb-row-label">{cat.label}</span>
         </div>
         <div className="sb-row-details">
@@ -106,9 +120,7 @@ function AmenityRow({ cat }: { cat: CategoryScoreDetail }) {
       <div className="sb-row-main">
         <span className={indicatorClass}>{indicator}</span>
         <span className="sb-row-label">{cat.label}</span>
-        <span className="sb-importance-badge" data-importance={cat.importance}>
-          {cat.importance}
-        </span>
+        <span className="sb-importance-badge" data-importance={cat.importance}>{cat.importance}</span>
       </div>
       <div className="sb-row-details">
         <span>
@@ -117,9 +129,7 @@ function AmenityRow({ cat }: { cat: CategoryScoreDetail }) {
         <span className="sb-sep">|</span>
         <span>within {formatDistance(cat.searchRadiusM)}</span>
         <span className="sb-sep">|</span>
-        <span className="sb-muted">
-          score: {(cat.categoryScore * 100).toFixed(0)}%
-        </span>
+        <span className="sb-muted">score: {(cat.categoryScore * 100).toFixed(0)}%</span>
       </div>
       {cat.topAmenities.length > 0 && (
         <div className="sb-amenity-list">
@@ -134,10 +144,121 @@ function AmenityRow({ cat }: { cat: CategoryScoreDetail }) {
   );
 }
 
-export function Sidebar({ listingData }: SidebarProps) {
+function DevPanel({
+  listings,
+  diagnostics,
+  onRefresh,
+}: {
+  listings: ListingData[];
+  diagnostics: ExtractionDiagnostics;
+  onRefresh: () => void;
+}) {
+  const refreshedLabel = useMemo(() => {
+    const d = new Date(diagnostics.refreshedAt);
+    return Number.isNaN(d.getTime()) ? "unknown" : d.toLocaleTimeString();
+  }, [diagnostics.refreshedAt]);
+
+  const sorted = useMemo(
+    () => [...listings].sort((a, b) => (a.address || "").localeCompare(b.address || "")),
+    [listings],
+  );
+
+  return (
+    <div className="sb-dev">
+      {/* Extraction summary */}
+      <div className="sb-dev-block">
+        <div className="sb-dev-block-header">
+          <span className="sb-dev-block-title">Extraction</span>
+          <button type="button" className="sb-dev-refresh" onClick={onRefresh}>Refresh</button>
+        </div>
+        <div className="sb-dev-grid">
+          <span>page type</span><span>{diagnostics.pageType}</span>
+          <span>pathname</span><span className="sb-dev-mono">{diagnostics.pathname}</span>
+          <span>last refresh</span><span>{refreshedLabel}</span>
+        </div>
+      </div>
+
+      {/* Source counts */}
+      <div className="sb-dev-block">
+        <span className="sb-dev-block-title">Source Counts</span>
+        <div className="sb-dev-grid">
+          <span>cards matched</span><span>{diagnostics.sourceCounts.cardsMatched}</span>
+          <span>from cards</span><span>{diagnostics.sourceCounts.cardListings}</span>
+          <span>from detail</span><span>{diagnostics.sourceCounts.detailListings}</span>
+          <span>from json-ld</span><span>{diagnostics.sourceCounts.jsonLdListings}</span>
+          <span>from inline</span><span>{diagnostics.sourceCounts.inlineListings}</span>
+          <span>before dedupe</span><span>{diagnostics.sourceCounts.totalBeforeDedupe}</span>
+          <span>after dedupe</span><span>{diagnostics.sourceCounts.totalAfterDedupe}</span>
+        </div>
+      </div>
+
+      {/* Geocoding */}
+      <div className="sb-dev-block">
+        <span className="sb-dev-block-title">Geocoding</span>
+        <div className="sb-dev-grid">
+          <span>attempted</span><span>{diagnostics.geocoding.attempted}</span>
+          <span>succeeded</span><span>{diagnostics.geocoding.succeeded}</span>
+          <span>failed</span><span>{diagnostics.geocoding.failed}</span>
+          <span>cache hits</span><span>{diagnostics.geocoding.cachedHits}</span>
+          <span>cache misses</span><span>{diagnostics.geocoding.cachedMisses}</span>
+          <span>in-flight</span><span>{diagnostics.geocoding.inFlight}</span>
+        </div>
+      </div>
+
+      {/* Selector signals */}
+      <div className="sb-dev-block">
+        <span className="sb-dev-block-title">Selector Signals</span>
+        <div className="sb-dev-grid">
+          <span>address selector</span><span>{diagnostics.selectorSignals.hasListingAddress ? "found" : "missing"}</span>
+          <span>type selector</span><span>{diagnostics.selectorSignals.hasListingType ? "found" : "missing"}</span>
+          <span>description</span><span>{diagnostics.selectorSignals.hasListingDescription ? "found" : "missing"}</span>
+          <span>json-ld scripts</span><span>{diagnostics.selectorSignals.jsonLdScripts}</span>
+          <span>inline scanned</span><span>{diagnostics.selectorSignals.inlineScriptsScanned}</span>
+        </div>
+      </div>
+
+      {/* Per-listing fields */}
+      <div className="sb-dev-block">
+        <span className="sb-dev-block-title">Listings ({sorted.length})</span>
+        {sorted.length === 0 ? (
+          <p className="sb-muted" style={{ fontSize: 11 }}>No listings extracted</p>
+        ) : (
+          sorted.map((listing, idx) => (
+            <div key={`${listing.mlsNumber ?? "no-mls"}-${listing.address}-${idx}`} className="sb-dev-listing">
+              <span className="sb-dev-listing-title">Listing {idx + 1}</span>
+              <div className="sb-dev-field-grid">
+                {FIELD_KEYS.map((field) => {
+                  const value = listing[field];
+                  const isNull = value == null;
+                  const source =
+                    diagnostics.listingFieldSources[listingKey(listing)]?.[field] ??
+                    ((field === "lat" || field === "lng") && isNull ? "unresolved" : "unknown");
+                  return (
+                    <div key={field} className="sb-dev-field-row">
+                      <span className="sb-dev-field-key">{field}</span>
+                      <span className={isNull ? "sb-dev-field-val sb-dev-null" : "sb-dev-field-val"}>
+                        {isNull ? "null" : String(value)}
+                        <span className="sb-dev-field-source">{source}</span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- main ---------- */
+
+export function Sidebar({ listingData, listings, diagnostics, onRefresh }: SidebarProps) {
   const [scoreState, setScoreState] = useState<ScoreState>("idle");
   const [result, setResult] = useState<ScoreResult | null>(null);
   const [open, setOpen] = useState(false);
+  const [devMode, setDevMode] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const hasCoords = Number.isFinite(listingData.lat) && Number.isFinite(listingData.lng);
@@ -181,6 +302,7 @@ export function Sidebar({ listingData }: SidebarProps) {
     );
   };
 
+  /* --- pre-score state: floating button --- */
   if (!result) {
     return (
       <div className="sb-float-wrap">
@@ -194,6 +316,38 @@ export function Sidebar({ listingData }: SidebarProps) {
           {STATE_LABELS[scoreState]}
         </button>
         {errorMsg && <p className="sb-error-toast">{errorMsg}</p>}
+        <button
+          type="button"
+          className="sb-dev-toggle-mini"
+          onClick={() => { setOpen(true); setDevMode(true); }}
+          title="Open dev panel"
+        >
+          DEV
+        </button>
+        {/* dev-only panel when no score yet */}
+        {open && devMode && !result && (
+          <div className="sb-panel">
+            <div className="sb-panel-header">
+              <span className="sb-panel-title">PropertyScout</span>
+              <div className="sb-header-actions">
+                <button
+                  type="button"
+                  className={`sb-dev-btn ${devMode ? "sb-dev-btn-on" : ""}`}
+                  onClick={() => { setDevMode(false); setOpen(false); }}
+                  title="Close dev panel"
+                >
+                  DEV
+                </button>
+                <button type="button" className="sb-close" onClick={() => { setOpen(false); setDevMode(false); }}>
+                  &times;
+                </button>
+              </div>
+            </div>
+            <div className="sb-body">
+              <DevPanel listings={listings} diagnostics={diagnostics} onRefresh={onRefresh} />
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -206,6 +360,7 @@ export function Sidebar({ listingData }: SidebarProps) {
     (a, b) => b.importanceWeight - a.importanceWeight,
   );
 
+  /* --- collapsed tab --- */
   if (!open) {
     return (
       <button
@@ -220,13 +375,24 @@ export function Sidebar({ listingData }: SidebarProps) {
     );
   }
 
+  /* --- full panel --- */
   return (
     <div className="sb-panel">
       <div className="sb-panel-header">
         <span className="sb-panel-title">PropertyScout</span>
-        <button type="button" className="sb-close" onClick={() => setOpen(false)}>
-          &times;
-        </button>
+        <div className="sb-header-actions">
+          <button
+            type="button"
+            className={`sb-dev-btn ${devMode ? "sb-dev-btn-on" : ""}`}
+            onClick={() => setDevMode((p) => !p)}
+            title={devMode ? "Hide dev details" : "Show dev details"}
+          >
+            DEV
+          </button>
+          <button type="button" className="sb-close" onClick={() => setOpen(false)}>
+            &times;
+          </button>
+        </div>
       </div>
 
       <div className="sb-score-section">
@@ -273,6 +439,10 @@ export function Sidebar({ listingData }: SidebarProps) {
             ))
           )}
         </section>
+
+        {devMode && (
+          <DevPanel listings={listings} diagnostics={diagnostics} onRefresh={onRefresh} />
+        )}
       </div>
     </div>
   );
