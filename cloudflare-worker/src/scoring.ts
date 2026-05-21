@@ -219,5 +219,8 @@ export function calculateTotalScore(
       score: amenityResult.score,
       categories: amenityResult.categories,
     },
+    strengths: [],
+    weaknesses: [],
+    summary: "",
   };
 }

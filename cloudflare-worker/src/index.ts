@@ -1,4 +1,5 @@
 import { fetchDrivingRoute } from "./osrm";
+import { generateNarrative } from "./narrative";
 import { calculateWaypointProximityScore, calculateAmenityScore, calculateTotalScore } from "./scoring";
 import type { ScoreRequest, ScoreResponse } from "./types";
 
@@ -9,6 +10,7 @@ export interface Env {
   SUPABASE_ANON_KEY?: string;
   SUPABASE_SECRET_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
 }
 
 interface SupabaseUser {
@@ -943,6 +945,20 @@ export default {
         const waypointResult = calculateWaypointProximityScore(waypointsWithRoutes);
         const amenityResult = calculateAmenityScore(amenityResults);
         const scoreResponse: ScoreResponse = calculateTotalScore(waypointResult, amenityResult);
+
+        // Claude narrative generation (non-blocking — falls back gracefully)
+        const anthropicKey = env.ANTHROPIC_API_KEY?.trim();
+        if (anthropicKey) {
+          const narrative = await generateNarrative(anthropicKey, {
+            address: payload.address as string,
+            description: typeof payload.description === "string" ? payload.description : null,
+            propertyType: typeof payload.propertyType === "string" ? payload.propertyType : null,
+            scoreResponse,
+          });
+          scoreResponse.strengths = narrative.strengths;
+          scoreResponse.weaknesses = narrative.weaknesses;
+          scoreResponse.summary = narrative.summary;
+        }
 
         return Response.json(scoreResponse);
       } catch {

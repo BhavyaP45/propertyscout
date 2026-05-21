@@ -26,8 +26,13 @@ const DETAIL_DESCRIPTION_SELECTORS = [
   '[data-testid="listing-description"]',
   '[data-testid*="description"]',
   '[class*="remarks"]',
-  '[class*="description"]',
-  'meta[name="description"]',
+  '[class*="Remarks"]',
+  '[class*="publicRemarks"]',
+  '[class*="PublicRemarks"]',
+  '[class*="listingDescription"]',
+  '[class*="ListingDescription"]',
+  '[id*="remarks"]',
+  '[id*="description"]',
 ];
 
 const DEFAULT_GEOCODER_URL = "https://photon.komoot.io/api";
@@ -410,6 +415,16 @@ function listingFromCard(card: HTMLElement): CandidateListing | null {
   };
 }
 
+function combinePropertyAndBuildingType(propertyType: string, buildingType: string): string {
+  const pt = cleanText(propertyType);
+  const bt = cleanText(buildingType);
+  if (!pt && !bt) return "";
+  if (!bt) return pt;
+  if (!pt) return bt;
+  if (pt.toLowerCase() === bt.toLowerCase()) return pt;
+  return `${pt} / ${bt}`;
+}
+
 function listingFromDetailPage(): CandidateListing | null {
   if (!window.location.pathname.startsWith("/real-estate/")) return null;
 
@@ -526,6 +541,58 @@ function listingsFromInlineScripts(): { listings: CandidateListing[]; scriptsSca
     });
   }
 
+  // realtor.ca embeds listing data in a ListingModel constructor call:
+  // new ListingModel('ID', 'boardId', 'MLS#', 'agentId', 'lat', 'lng', 'province', ...)
+  for (const script of scripts) {
+    const text = script.textContent;
+    if (!text) continue;
+    const lmMatch = text.match(
+      /new\s+ListingModel\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'/,
+    );
+    if (!lmMatch) continue;
+    const lmMls = sanitizeMlsNumber(lmMatch[3]);
+    const lmLat = toNumberValue(lmMatch[5]);
+    const lmLng = toNumberValue(lmMatch[6]);
+    if (!lmMls && lmLat == null) continue;
+
+    // Check if we already have this listing — if so, fill in missing coords
+    const existingIdx = listings.findIndex(
+      (c) => c.listing.mlsNumber === lmMls || (lmMls && c.listing.mlsNumber === sanitizeMlsNumber(lmMatch[1])),
+    );
+    if (existingIdx >= 0) {
+      const existing = listings[existingIdx];
+      if (existing.listing.lat == null && lmLat != null) {
+        existing.listing.lat = lmLat;
+        existing.fieldSources.lat = "inline ListingModel";
+      }
+      if (existing.listing.lng == null && lmLng != null) {
+        existing.listing.lng = lmLng;
+        existing.fieldSources.lng = "inline ListingModel";
+      }
+      if (!existing.listing.mlsNumber && lmMls) {
+        existing.listing.mlsNumber = lmMls;
+        existing.fieldSources.mlsNumber = "inline ListingModel";
+      }
+    } else {
+      listings.push({
+        listing: {
+          address: "",
+          propertyType: null,
+          description: null,
+          lat: lmLat,
+          lng: lmLng,
+          mlsNumber: lmMls,
+        },
+        source: "inline",
+        fieldSources: {
+          lat: lmLat != null ? "inline ListingModel" : undefined,
+          lng: lmLng != null ? "inline ListingModel" : undefined,
+          mlsNumber: lmMls ? "inline ListingModel" : undefined,
+        },
+      });
+    }
+  }
+
   return { listings, scriptsScanned: scripts.length };
 }
 
@@ -564,9 +631,14 @@ function listingsFromJsonLd(): CandidateListing[] {
 
         if (!address && !mlsNumber) continue;
 
+        const rawCategory = toStringValue(obj.category);
         const propertyType =
+          // realtor.ca uses "category": "Single Family > House"
+          (rawCategory && rawCategory.includes(">") ? rawCategory.replace(/\s*>\s*/g, " / ") : null) ||
           toStringValue(obj.additionalType) ||
-          toStringValue(obj["@type"]) ||
+          (rawCategory || null) ||
+          // Exclude generic schema.org types like "Product"
+          (toStringValue(obj["@type"]) !== "Product" ? toStringValue(obj["@type"]) : null) ||
           toStringValue((obj.mainEntity as Record<string, unknown> | undefined)?.["@type"]);
 
         listings.push({
@@ -749,9 +821,61 @@ function firstText(root: ParentNode, selectors: string[]): string {
 }
 
 function firstDescriptionFromSelectors(root: ParentNode): string {
+  // Try targeted selectors first
   const description = firstText(root, DETAIL_DESCRIPTION_SELECTORS);
-  if (description.length >= 20) return description;
-  return "";
+  if (description.length >= 50) return description;
+
+  // Heading-based extraction: find a heading containing "Description" and grab
+  // the prose content from the next sibling element. realtor.ca uses this pattern:
+  //   <h3>Listing Description</h3><div>...agent remarks...</div>
+  for (const heading of root.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+    const headingText = cleanText(heading.textContent ?? "").toLowerCase();
+    if (!headingText.includes("description") && !headingText.includes("remarks")) continue;
+
+    // Walk next siblings to find the description block
+    let sibling = heading.nextElementSibling;
+    while (sibling) {
+      // Stop if we hit another heading (different section)
+      if (/^h[1-6]$/i.test(sibling.tagName)) break;
+
+      const text = cleanText(sibling.textContent ?? "");
+      if (text.length >= 50) return text;
+      sibling = sibling.nextElementSibling;
+    }
+  }
+
+  // Prose fallback: find the MOST SPECIFIC (innermost) element with prose content.
+  // Prefer shorter matches over longer ones to avoid grabbing large layout containers
+  // that include the description plus unrelated page content.
+  const candidates = root.querySelectorAll("p, div, section");
+  let best = "";
+  for (const el of candidates) {
+    const tag = el.tagName.toLowerCase();
+    const parent = el.parentElement;
+    if (parent) {
+      const parentTag = parent.tagName.toLowerCase();
+      if (parentTag === "nav" || parentTag === "header" || parentTag === "footer") continue;
+    }
+    if (tag === "div" && el.children.length > 5) continue;
+
+    const text = cleanText(el.textContent ?? "");
+    const sentenceCount = (text.match(/[.!?]\s/g) ?? []).length;
+    if (text.length >= 100 && sentenceCount >= 2) {
+      // Prefer the first qualifying match that is not excessively long.
+      // If best is empty or this is more specific (shorter), prefer it.
+      if (!best || (text.length < best.length && text.length >= 100)) {
+        best = text;
+      }
+    }
+  }
+
+  if (best.length >= 100) return best;
+
+  // Last resort: meta description (short summary)
+  const metaDesc = firstText(root, ['meta[name="description"]']);
+  if (metaDesc.length >= 20) return metaDesc;
+
+  return description.length >= 20 ? description : "";
 }
 
 function firstNumericText(root: ParentNode, selectors: string[]): number | null {
@@ -947,17 +1071,6 @@ function parseGeocodeResponse(
     lat: (top.lat ?? null) as number | string,
     lng: (top.lon ?? null) as number | string,
   };
-}
-
-function combinePropertyAndBuildingType(propertyType: string, buildingType: string): string {
-  const pt = cleanText(propertyType);
-  const bt = cleanText(buildingType);
-  if (!pt && !bt) return "";
-  if (!bt) return pt;
-  if (!pt) return bt;
-  // If they're the same (case-insensitive), just return one
-  if (pt.toLowerCase() === bt.toLowerCase()) return pt;
-  return `${pt} / ${bt}`;
 }
 
 function sleep(ms: number): Promise<void> {

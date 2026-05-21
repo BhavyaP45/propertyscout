@@ -33,7 +33,7 @@ const SIDEBAR_CSS = `
   @keyframes sb-pulse-anim { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.85; } }
   .sb-error-toast { margin-top: 6px; font-size: 11px; color: #fca5a5; background: rgba(15, 23, 42, 0.9); border: 1px solid #7f1d1d; border-radius: 6px; padding: 6px 10px; max-width: 220px; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
 
-  .sb-tab { display: flex; align-items: baseline; gap: 3px; border: none; border-left: 3px solid; border-radius: 0 8px 8px 0; background: rgba(2, 6, 23, 0.94); color: #f8fafc; padding: 10px 14px 10px 12px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); font-family: Inter, ui-sans-serif, system-ui, sans-serif; transition: transform 0.15s; }
+  .sb-tab { display: flex; align-items: baseline; gap: 3px; border: none; border-left: 3px solid; border-radius: 0 8px 8px 0; background: rgba(2, 6, 23, 0.94); color: #f8fafc; padding: 10px 14px 10px 12px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); font-family: Inter, ui-sans-serif, system-ui, sans-serif; transition: transform 0.15s; pointer-events: auto; }
   .sb-tab:hover { transform: translateX(-2px); }
   .sb-tab-score { font-size: 20px; font-weight: 800; }
   .sb-tab-label { font-size: 11px; color: #94a3b8; font-weight: 600; }
@@ -88,6 +88,12 @@ const SIDEBAR_CSS = `
 
   .sb-empty { font-size: 11px; color: #64748b; padding: 6px 0; }
 
+  .sb-narrative-item { display: flex; align-items: flex-start; gap: 6px; font-size: 11px; color: #e2e8f0; margin-bottom: 4px; line-height: 1.4; }
+  .sb-narrative-item:last-child { margin-bottom: 0; }
+  .sb-narrative-strength { }
+  .sb-narrative-weakness { }
+  .sb-summary { font-size: 11px; color: #cbd5e1; line-height: 1.5; }
+
   .sb-header-actions { display: flex; align-items: center; gap: 6px; }
   .sb-dev-btn { border: 1px solid #334155; border-radius: 4px; background: transparent; color: #475569; font-size: 10px; font-weight: 700; padding: 2px 6px; cursor: pointer; letter-spacing: 0.5px; transition: color 0.15s, border-color 0.15s, background 0.15s; }
   .sb-dev-btn:hover { color: #94a3b8; border-color: #475569; }
@@ -129,8 +135,6 @@ export default defineContentScript({
     let listings: ListingData[] = extractor.getListings();
     let diagnostics: ExtractionDiagnostics = extractor.getDiagnostics();
     let lastPathname = window.location.pathname;
-    let lastSearch = window.location.search;
-    let lastHash = window.location.hash;
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
     let sidebarKey = 0;
 
@@ -434,14 +438,11 @@ export default defineContentScript({
     const observer = new MutationObserver(() => {
       scheduleRefresh("mutation");
 
-      if (
-        window.location.pathname !== lastPathname ||
-        window.location.search !== lastSearch ||
-        window.location.hash !== lastHash
-      ) {
+      // Only reset sidebar state when navigating to a different listing (pathname change).
+      // Search-param and hash changes happen frequently on realtor.ca during normal
+      // page interaction and must NOT wipe the scoring state.
+      if (window.location.pathname !== lastPathname) {
         lastPathname = window.location.pathname;
-        lastSearch = window.location.search;
-        lastHash = window.location.hash;
         sidebarKey++;
         sidebarUi.autoMount();
         if (__PS_DEBUG__) {

@@ -399,6 +399,7 @@ async function fetchScoreFromWorker(
           lng: payload.lng,
           mlsNumber: payload.mlsNumber,
           description: payload.description,
+          propertyType: payload.propertyType,
         }),
       });
 

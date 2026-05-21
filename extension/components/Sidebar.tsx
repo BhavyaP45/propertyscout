@@ -296,7 +296,12 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
         }
 
         setScoreState("idle");
-        setResult(response.data);
+        setResult({
+          ...response.data,
+          strengths: response.data.strengths ?? [],
+          weaknesses: response.data.weaknesses ?? [],
+          summary: response.data.summary ?? "",
+        });
         setOpen(true);
       },
     );
@@ -439,6 +444,43 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
             ))
           )}
         </section>
+
+        {(result.strengths ?? []).length > 0 && (
+          <section className="sb-section">
+            <div className="sb-section-header">
+              <span className="sb-section-title">Strengths</span>
+            </div>
+            {(result.strengths ?? []).map((s, i) => (
+              <div key={i} className="sb-narrative-item sb-narrative-strength">
+                <span className="sb-good">+</span>
+                <span>{s}</span>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {(result.weaknesses ?? []).length > 0 && (
+          <section className="sb-section">
+            <div className="sb-section-header">
+              <span className="sb-section-title">Weaknesses</span>
+            </div>
+            {(result.weaknesses ?? []).map((w, i) => (
+              <div key={i} className="sb-narrative-item sb-narrative-weakness">
+                <span className="sb-bad">-</span>
+                <span>{w}</span>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {result.summary && (
+          <section className="sb-section">
+            <div className="sb-section-header">
+              <span className="sb-section-title">Summary</span>
+            </div>
+            <p className="sb-summary">{result.summary}</p>
+          </section>
+        )}
 
         {devMode && (
           <DevPanel listings={listings} diagnostics={diagnostics} onRefresh={onRefresh} />

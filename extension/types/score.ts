@@ -35,4 +35,7 @@ export interface ScoreResult {
     score: number;
     categories: CategoryScoreDetail[];
   };
+  strengths: string[];
+  weaknesses: string[];
+  summary: string;
 }

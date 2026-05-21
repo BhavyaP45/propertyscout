@@ -4,6 +4,7 @@ export interface ScoreRequest {
   lng: number;
   mlsNumber: string | null;
   description: string | null;
+  propertyType: string | null;
 }
 
 export interface WaypointScoreDetail {
@@ -43,4 +44,7 @@ export interface ScoreResponse {
     score: number;
     categories: CategoryScoreDetail[];
   };
+  strengths: string[];
+  weaknesses: string[];
+  summary: string;
 }
