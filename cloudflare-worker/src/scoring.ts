@@ -221,6 +221,5 @@ export function calculateTotalScore(
     },
     strengths: [],
     weaknesses: [],
-    summary: "",
   };
 }

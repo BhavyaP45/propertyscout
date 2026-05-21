@@ -92,7 +92,6 @@ const SIDEBAR_CSS = `
   .sb-narrative-item:last-child { margin-bottom: 0; }
   .sb-narrative-strength { }
   .sb-narrative-weakness { }
-  .sb-summary { font-size: 11px; color: #cbd5e1; line-height: 1.5; }
 
   .sb-header-actions { display: flex; align-items: center; gap: 6px; }
   .sb-dev-btn { border: 1px solid #334155; border-radius: 4px; background: transparent; color: #475569; font-size: 10px; font-weight: 700; padding: 2px 6px; cursor: pointer; letter-spacing: 0.5px; transition: color 0.15s, border-color 0.15s, background 0.15s; }

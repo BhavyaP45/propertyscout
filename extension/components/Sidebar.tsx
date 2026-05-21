@@ -300,7 +300,6 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
           ...response.data,
           strengths: response.data.strengths ?? [],
           weaknesses: response.data.weaknesses ?? [],
-          summary: response.data.summary ?? "",
         });
         setOpen(true);
       },
@@ -417,34 +416,6 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
       </div>
 
       <div className="sb-body">
-        <section className="sb-section">
-          <div className="sb-section-header">
-            <span className="sb-section-title">Commute</span>
-            <span className="sb-section-score">{Math.round(result.waypointProximity.score)} / 50</span>
-          </div>
-          {sortedWaypoints.length === 0 ? (
-            <p className="sb-empty">No waypoints configured</p>
-          ) : (
-            sortedWaypoints.map((wp) => (
-              <WaypointRow key={`${wp.label}-${wp.placeType}`} wp={wp} />
-            ))
-          )}
-        </section>
-
-        <section className="sb-section">
-          <div className="sb-section-header">
-            <span className="sb-section-title">Amenities</span>
-            <span className="sb-section-score">{Math.round(result.amenities.score)} / 50</span>
-          </div>
-          {sortedCategories.length === 0 ? (
-            <p className="sb-empty">No preference factors configured</p>
-          ) : (
-            sortedCategories.map((cat) => (
-              <AmenityRow key={cat.category} cat={cat} />
-            ))
-          )}
-        </section>
-
         {(result.strengths ?? []).length > 0 && (
           <section className="sb-section">
             <div className="sb-section-header">
@@ -473,14 +444,33 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
           </section>
         )}
 
-        {result.summary && (
-          <section className="sb-section">
-            <div className="sb-section-header">
-              <span className="sb-section-title">Summary</span>
-            </div>
-            <p className="sb-summary">{result.summary}</p>
-          </section>
-        )}
+        <section className="sb-section">
+          <div className="sb-section-header">
+            <span className="sb-section-title">Commute</span>
+            <span className="sb-section-score">{Math.round(result.waypointProximity.score)} / 50</span>
+          </div>
+          {sortedWaypoints.length === 0 ? (
+            <p className="sb-empty">No waypoints configured</p>
+          ) : (
+            sortedWaypoints.map((wp) => (
+              <WaypointRow key={`${wp.label}-${wp.placeType}`} wp={wp} />
+            ))
+          )}
+        </section>
+
+        <section className="sb-section">
+          <div className="sb-section-header">
+            <span className="sb-section-title">Amenities</span>
+            <span className="sb-section-score">{Math.round(result.amenities.score)} / 50</span>
+          </div>
+          {sortedCategories.length === 0 ? (
+            <p className="sb-empty">No preference factors configured</p>
+          ) : (
+            sortedCategories.map((cat) => (
+              <AmenityRow key={cat.category} cat={cat} />
+            ))
+          )}
+        </section>
 
         {devMode && (
           <DevPanel listings={listings} diagnostics={diagnostics} onRefresh={onRefresh} />

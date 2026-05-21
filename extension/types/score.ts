@@ -37,5 +37,4 @@ export interface ScoreResult {
   };
   strengths: string[];
   weaknesses: string[];
-  summary: string;
 }

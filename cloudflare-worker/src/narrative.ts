@@ -13,7 +13,6 @@ export interface NarrativeInput {
 export interface NarrativeResult {
   strengths: string[];
   weaknesses: string[];
-  summary: string;
 }
 
 function truncateDescription(description: string | null): string | null {
@@ -100,8 +99,7 @@ No listing description available. Produce analysis from the numerical data only.
 Respond with ONLY a valid JSON object (no markdown fencing, no extra text) in this exact format:
 {
   "strengths": ["strength 1", "strength 2", ...],
-  "weaknesses": ["weakness 1", "weakness 2", ...],
-  "summary": "One to two sentence overall summary."
+  "weaknesses": ["weakness 1", "weakness 2", ...]
 }
 
 Rules:
@@ -110,7 +108,6 @@ Rules:
 - Commute waypoints represent one "commute" dimension — collapse into one or two bullets unless waypoints have genuinely different stories (e.g., one is close, another is far).
 - Amenity categories represent one "local amenities" dimension — only split into separate bullets when categories differ meaningfully (e.g., great parks but no groceries).
 - Each item is one concise sentence. Focus on facts from the data, not speculation.
-- The summary should be a brief, balanced assessment.
 - If no description is available, base everything on the commute and amenity data.`;
 
   return prompt;
@@ -119,7 +116,6 @@ Rules:
 const FALLBACK: NarrativeResult = {
   strengths: [],
   weaknesses: [],
-  summary: "",
 };
 
 export async function generateNarrative(
@@ -170,9 +166,7 @@ export async function generateNarrative(
     const weaknesses = Array.isArray(parsed.weaknesses)
       ? (parsed.weaknesses as unknown[]).filter((s): s is string => typeof s === "string").slice(0, 5)
       : [];
-    const summary = typeof parsed.summary === "string" ? parsed.summary : "";
-
-    return { strengths, weaknesses, summary };
+    return { strengths, weaknesses };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     console.error(`[narrative] Claude API error: ${message}`);

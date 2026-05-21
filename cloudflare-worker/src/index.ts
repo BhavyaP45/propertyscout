@@ -957,7 +957,6 @@ export default {
           });
           scoreResponse.strengths = narrative.strengths;
           scoreResponse.weaknesses = narrative.weaknesses;
-          scoreResponse.summary = narrative.summary;
         }
 
         return Response.json(scoreResponse);
