@@ -105,8 +105,11 @@ Respond with ONLY a valid JSON object (no markdown fencing, no extra text) in th
 }
 
 Rules:
-- 2-5 strengths and 2-5 weaknesses. Each item is one concise sentence.
-- Focus on facts from the data, not speculation.
+- 1-5 strengths and 1-5 weaknesses. Fewer is better than redundant.
+- Each item must describe a DISTINCT fact. Do not restate the same issue in different terms (e.g., "long drive time" and "long drive distance" are the same point — pick the most informative framing and state it once).
+- Commute waypoints represent one "commute" dimension — collapse into one or two bullets unless waypoints have genuinely different stories (e.g., one is close, another is far).
+- Amenity categories represent one "local amenities" dimension — only split into separate bullets when categories differ meaningfully (e.g., great parks but no groceries).
+- Each item is one concise sentence. Focus on facts from the data, not speculation.
 - The summary should be a brief, balanced assessment.
 - If no description is available, base everything on the commute and amenity data.`;
 
