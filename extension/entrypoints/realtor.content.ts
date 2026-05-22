@@ -101,7 +101,7 @@ const SIDEBAR_CSS = `
   .sb-dev-toggle-mini { display: block; margin-top: 6px; border: 1px solid #334155; border-radius: 6px; background: rgba(2, 6, 23, 0.85); color: #475569; font-size: 10px; font-weight: 700; padding: 4px 10px; cursor: pointer; letter-spacing: 0.5px; transition: color 0.15s; }
   .sb-dev-toggle-mini:hover { color: #94a3b8; }
 
-  .sb-dev { margin-top: 14px; border-top: 1px solid #1e293b; padding-top: 12px; }
+  .sb-dev { padding-top: 2px; }
   .sb-dev-block { margin-bottom: 10px; border: 1px solid #1e293b; border-radius: 8px; padding: 8px 10px; background: rgba(15, 23, 42, 0.4); }
   .sb-dev-block:last-child { margin-bottom: 0; }
   .sb-dev-block-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }

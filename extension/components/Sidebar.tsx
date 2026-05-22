@@ -416,64 +416,66 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
       </div>
 
       <div className="sb-body">
-        {(result.strengths ?? []).length > 0 && (
-          <section className="sb-section">
-            <div className="sb-section-header">
-              <span className="sb-section-title">Strengths</span>
-            </div>
-            {(result.strengths ?? []).map((s, i) => (
-              <div key={i} className="sb-narrative-item sb-narrative-strength">
-                <span className="sb-good">+</span>
-                <span>{s}</span>
-              </div>
-            ))}
-          </section>
-        )}
-
-        {(result.weaknesses ?? []).length > 0 && (
-          <section className="sb-section">
-            <div className="sb-section-header">
-              <span className="sb-section-title">Weaknesses</span>
-            </div>
-            {(result.weaknesses ?? []).map((w, i) => (
-              <div key={i} className="sb-narrative-item sb-narrative-weakness">
-                <span className="sb-bad">-</span>
-                <span>{w}</span>
-              </div>
-            ))}
-          </section>
-        )}
-
-        <section className="sb-section">
-          <div className="sb-section-header">
-            <span className="sb-section-title">Commute</span>
-            <span className="sb-section-score">{Math.round(result.waypointProximity.score)} / 50</span>
-          </div>
-          {sortedWaypoints.length === 0 ? (
-            <p className="sb-empty">No waypoints configured</p>
-          ) : (
-            sortedWaypoints.map((wp) => (
-              <WaypointRow key={`${wp.label}-${wp.placeType}`} wp={wp} />
-            ))
-          )}
-        </section>
-
-        <section className="sb-section">
-          <div className="sb-section-header">
-            <span className="sb-section-title">Amenities</span>
-            <span className="sb-section-score">{Math.round(result.amenities.score)} / 50</span>
-          </div>
-          {sortedCategories.length === 0 ? (
-            <p className="sb-empty">No preference factors configured</p>
-          ) : (
-            sortedCategories.map((cat) => (
-              <AmenityRow key={cat.category} cat={cat} />
-            ))
-          )}
-        </section>
-
-        {devMode && (
+        {devMode ? (
           <DevPanel listings={listings} diagnostics={diagnostics} onRefresh={onRefresh} />
+        ) : (
+          <>
+            {(result.strengths ?? []).length > 0 && (
+              <section className="sb-section">
+                <div className="sb-section-header">
+                  <span className="sb-section-title">Strengths</span>
+                </div>
+                {(result.strengths ?? []).map((s, i) => (
+                  <div key={i} className="sb-narrative-item sb-narrative-strength">
+                    <span className="sb-good">+</span>
+                    <span>{s}</span>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {(result.weaknesses ?? []).length > 0 && (
+              <section className="sb-section">
+                <div className="sb-section-header">
+                  <span className="sb-section-title">Weaknesses</span>
+                </div>
+                {(result.weaknesses ?? []).map((w, i) => (
+                  <div key={i} className="sb-narrative-item sb-narrative-weakness">
+                    <span className="sb-bad">-</span>
+                    <span>{w}</span>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            <section className="sb-section">
+              <div className="sb-section-header">
+                <span className="sb-section-title">Commute</span>
+                <span className="sb-section-score">{Math.round(result.waypointProximity.score)} / 50</span>
+              </div>
+              {sortedWaypoints.length === 0 ? (
+                <p className="sb-empty">No waypoints configured</p>
+              ) : (
+                sortedWaypoints.map((wp) => (
+                  <WaypointRow key={`${wp.label}-${wp.placeType}`} wp={wp} />
+                ))
+              )}
+            </section>
+
+            <section className="sb-section">
+              <div className="sb-section-header">
+                <span className="sb-section-title">Amenities</span>
+                <span className="sb-section-score">{Math.round(result.amenities.score)} / 50</span>
+              </div>
+              {sortedCategories.length === 0 ? (
+                <p className="sb-empty">No preference factors configured</p>
+              ) : (
+                sortedCategories.map((cat) => (
+                  <AmenityRow key={cat.category} cat={cat} />
+                ))
+              )}
+            </section>
+          </>
         )}
       </div>
     </div>
