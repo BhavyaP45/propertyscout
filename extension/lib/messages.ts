@@ -7,6 +7,8 @@ export type ExtensionMessage =
   | { type: "SCORE_LISTING"; payload: ListingData }
   | { type: "AUTH_TOKEN"; token: string }
   | { type: "GET_AUTH_STATUS" }
+  | { type: "GET_TOKEN_TTL" }
+  | { type: "LOGOUT" }
   | { type: "FETCH_AMENITIES"; payload: { lat: number; lng: number; requestId?: string } }
   | { type: "FETCH_WAYPOINTS"; payload: { lat: number; lng: number } };
 

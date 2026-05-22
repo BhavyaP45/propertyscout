@@ -1,5 +1,5 @@
 import { defineBackground } from "wxt/utils/define-background";
-import { getAuthToken, setAuthToken } from "../lib/auth";
+import { clearAuthToken, getAuthToken, getTokenTTL, setAuthToken } from "../lib/auth";
 import { enrichAmenitiesWithTravelTimes, queryOSRM } from "../lib/amenities";
 import { haversineDistanceM } from "../lib/geo";
 import { getCachedScore, setCachedScore } from "../lib/score-cache";
@@ -207,6 +207,7 @@ async function handleFetchAmenities(
   } catch (error) {
     const message = error instanceof Error ? error.message : "UNKNOWN";
     if (message === "AUTH_EXPIRED") {
+      await clearAuthToken();
       return {
         success: false,
         error: "Authentication expired. Please sign in again.",
@@ -324,6 +325,7 @@ async function handleFetchWaypoints(
   } catch (error) {
     const message = error instanceof Error ? error.message : "UNKNOWN";
     if (message === "AUTH_EXPIRED") {
+      await clearAuthToken();
       return {
         success: false,
         error: "Authentication expired. Please sign in again.",
@@ -466,6 +468,7 @@ async function handleScoreListing(payload: ListingData): Promise<ScoreResponse> 
   } catch (error) {
     const message = error instanceof Error ? error.message : "UNKNOWN";
     if (message === "AUTH_EXPIRED") {
+      await clearAuthToken();
       return { success: false, error: "Authentication expired. Please sign in again.", code: "AUTH_EXPIRED" };
     }
     if (message === "RATE_LIMITED") {
@@ -490,6 +493,16 @@ export default defineBackground(() => {
   chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendResponse) => {
     if (message.type === "GET_AUTH_STATUS") {
       void getAuthToken().then((token) => sendResponse({ authenticated: !!token }));
+      return true;
+    }
+
+    if (message.type === "GET_TOKEN_TTL") {
+      void getTokenTTL().then((ttl) => sendResponse({ ttl }));
+      return true;
+    }
+
+    if (message.type === "LOGOUT") {
+      void clearAuthToken().then(() => sendResponse({ success: true }));
       return true;
     }
 
