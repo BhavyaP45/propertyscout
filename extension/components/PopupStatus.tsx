@@ -28,7 +28,7 @@ export function PopupStatus() {
 
   if (authState === "loading") {
     return (
-      <div className="flex min-h-[170px] items-center justify-center text-sm text-slate-600">
+      <div className="flex min-h-[100px] items-center justify-center font-body text-sm text-mist">
         Checking sign-in status...
       </div>
     );
@@ -36,14 +36,23 @@ export function PopupStatus() {
 
   if (authState === "authenticated") {
     return (
-      <div className="space-y-4">
-        <div className="flex items-center gap-2 text-emerald-700">
-          <span className="text-base">●</span>
-          <span className="text-sm font-medium">✓ Signed in</span>
+      <div className="space-y-3">
+        <div className="rounded-card bg-lime-light p-3">
+          <div className="flex items-center gap-2">
+            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-lime">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 12l5 5l10-10" />
+              </svg>
+            </div>
+            <span className="font-body text-sm font-semibold text-lime-deep">You're all set</span>
+          </div>
+          <p className="mt-1.5 font-body text-xs text-lime-deep/70">
+            Visit any listing on realtor.ca to score it.
+          </p>
         </div>
         <button
           type="button"
-          className="text-sm font-medium text-blue-700 hover:text-blue-800"
+          className="w-full rounded-btn bg-grape px-4 py-2.5 font-body text-sm font-semibold text-white shadow-sm transition-all hover:bg-grape-deep active:scale-[0.96]"
           onClick={() => openTab(DASHBOARD_URL)}
         >
           Manage Profile
@@ -53,14 +62,21 @@ export function PopupStatus() {
   }
 
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-slate-700">Sign in to get started</p>
+    <div className="space-y-3">
+      <div className="rounded-card bg-mango-light p-3">
+        <p className="font-display text-sm font-bold text-mango-deep">
+          Score any listing instantly
+        </p>
+        <p className="mt-1 font-body text-xs text-mango-deep/70">
+          Sign in to match listings against your lifestyle.
+        </p>
+      </div>
       <button
         type="button"
-        className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+        className="w-full rounded-btn bg-mango px-6 py-2.5 font-body text-sm font-semibold text-white shadow-sm transition-all hover:bg-mango-deep active:scale-[0.96]"
         onClick={() => openTab(WEB_APP_URL)}
       >
-        Open Property Scout
+        Get Started
       </button>
     </div>
   );
