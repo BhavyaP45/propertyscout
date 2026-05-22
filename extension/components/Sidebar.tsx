@@ -4,6 +4,44 @@ import type { ExtractionDiagnostics } from "../lib/extract";
 import type { ListingData } from "../types/listing";
 import type { ScoreResult, WaypointScoreDetail, CategoryScoreDetail } from "../types/score";
 
+/* ---------- inline Tabler icons (outline, currentColor) ---------- */
+
+function IconCheck({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12l5 5l10-10" />
+    </svg>
+  );
+}
+
+function IconX({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M18 6l-12 12" /><path d="M6 6l12 12" />
+    </svg>
+  );
+}
+
+function IconAlertTriangle({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 9v4" />
+      <path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 001.636 2.871h16.214a1.914 1.914 0 001.636-2.87l-8.106-13.536a1.914 1.914 0 00-3.274 0z" />
+      <path d="M12 16h.01" />
+    </svg>
+  );
+}
+
+function IconMinus({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
+/* ---------- types & constants ---------- */
+
 interface SidebarProps {
   listingData: ListingData;
   listings: ListingData[];
@@ -38,12 +76,6 @@ const formatDistance = (meters: number): string => {
   return `${(meters / 1000).toFixed(1)} km`;
 };
 
-function scoreColor(score: number): string {
-  if (score >= 75) return "#22c55e";
-  if (score >= 50) return "#eab308";
-  return "#ef4444";
-}
-
 const PLACE_TYPE_LABELS: Record<string, string> = {
   work: "Work",
   school: "School",
@@ -67,13 +99,13 @@ const listingKey = (listing: ListingData) =>
 /* ---------- sub-components ---------- */
 
 function WaypointRow({ wp }: { wp: WaypointScoreDetail }) {
-  const indicator = wp.drivingDurationS === null ? "—" : wp.commuteScore > 0.5 ? "+" : "-";
   const indicatorClass = wp.drivingDurationS === null ? "sb-neutral" : wp.commuteScore > 0.5 ? "sb-good" : "sb-bad";
+  const IndicatorIcon = wp.drivingDurationS === null ? IconMinus : wp.commuteScore > 0.5 ? IconCheck : IconX;
 
   return (
     <div className="sb-row">
       <div className="sb-row-main">
-        <span className={indicatorClass}>{indicator}</span>
+        <span className={indicatorClass}><IndicatorIcon size={16} /></span>
         <span className="sb-row-label">{wp.label}</span>
         <span className="sb-type-badge">{PLACE_TYPE_LABELS[wp.placeType] ?? wp.placeType}</span>
       </div>
@@ -101,7 +133,7 @@ function AmenityRow({ cat }: { cat: CategoryScoreDetail }) {
     return (
       <div className="sb-row">
         <div className="sb-row-main">
-          <span className="sb-neutral">{"—"}</span>
+          <span className="sb-neutral"><IconMinus size={16} /></span>
           <span className="sb-row-label">{cat.label}</span>
         </div>
         <div className="sb-row-details">
@@ -112,13 +144,13 @@ function AmenityRow({ cat }: { cat: CategoryScoreDetail }) {
   }
 
   const met = cat.foundCount >= cat.expectedCount;
-  const indicator = cat.foundCount === 0 ? "-" : met ? "+" : "~";
   const indicatorClass = cat.foundCount === 0 ? "sb-bad" : met ? "sb-good" : "sb-partial";
+  const IndicatorIcon = cat.foundCount === 0 ? IconX : met ? IconCheck : IconMinus;
 
   return (
     <div className="sb-row">
       <div className="sb-row-main">
-        <span className={indicatorClass}>{indicator}</span>
+        <span className={indicatorClass}><IndicatorIcon size={16} /></span>
         <span className="sb-row-label">{cat.label}</span>
         <span className="sb-importance-badge" data-importance={cat.importance}>{cat.importance}</span>
       </div>
@@ -335,7 +367,7 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
         {open && devMode && !result && (
           <div className="sb-panel">
             <div className="sb-panel-header">
-              <span className="sb-panel-title">PropertyScout</span>
+              <span className="sb-panel-title">property<span className="sb-title-accent">scout</span></span>
               <div className="sb-header-actions">
                 <button
                   type="button"
@@ -346,7 +378,7 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
                   DEV
                 </button>
                 <button type="button" className="sb-close" onClick={() => { setOpen(false); setDevMode(false); }}>
-                  &times;
+                  <IconX size={16} />
                 </button>
               </div>
             </div>
@@ -359,7 +391,6 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
     );
   }
 
-  const barColor = scoreColor(result.score);
   const sortedWaypoints = [...result.waypointProximity.waypoints].sort(
     (a, b) => b.effectiveWeight - a.effectiveWeight,
   );
@@ -374,9 +405,8 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
         type="button"
         className="sb-tab"
         onClick={() => setOpen(true)}
-        style={{ borderLeftColor: barColor }}
       >
-        <span className="sb-tab-score" style={{ color: barColor }}>{result.score}</span>
+        <span className="sb-tab-score">{result.score}</span>
         <span className="sb-tab-label">/ 100</span>
       </button>
     );
@@ -386,7 +416,7 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
   return (
     <div className="sb-panel">
       <div className="sb-panel-header">
-        <span className="sb-panel-title">PropertyScout</span>
+        <span className="sb-panel-title">property<span className="sb-title-accent">scout</span></span>
         <div className="sb-header-actions">
           <button
             type="button"
@@ -403,11 +433,11 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
       </div>
 
       <div className="sb-score-section">
-        <div className="sb-score-big" style={{ color: barColor }}>{result.score}</div>
+        <div className="sb-score-big">{result.score}</div>
         <div className="sb-score-of">/ 100</div>
         {displayAddress && <div className="sb-address">{displayAddress}</div>}
         <div className="sb-bar-track">
-          <div className="sb-bar-fill" style={{ width: `${result.score}%`, backgroundColor: barColor }} />
+          <div className="sb-bar-fill" style={{ width: `${result.score}%` }} />
         </div>
         <button
           type="button"
@@ -431,7 +461,7 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
                 </div>
                 {(result.strengths ?? []).map((s, i) => (
                   <div key={i} className="sb-narrative-item sb-narrative-strength">
-                    <span className="sb-good">+</span>
+                    <IconCheck size={12} />
                     <span>{s}</span>
                   </div>
                 ))}
@@ -445,7 +475,7 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
                 </div>
                 {(result.weaknesses ?? []).map((w, i) => (
                   <div key={i} className="sb-narrative-item sb-narrative-weakness">
-                    <span className="sb-bad">-</span>
+                    <IconAlertTriangle size={12} />
                     <span>{w}</span>
                   </div>
                 ))}

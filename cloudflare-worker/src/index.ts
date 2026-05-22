@@ -742,7 +742,18 @@ async function fetchAmenitiesForFactors(
   const results: WorkerCategoryAmenityResult[] = [];
 
   for (const factor of factors) {
-    const result = await fetchAmenitiesForFactor(listingLat, listingLng, factor);
+    let result = await fetchAmenitiesForFactor(listingLat, listingLng, factor);
+
+    // Retry once on Overpass failure (mirror flakiness is the #1 source of score variance)
+    if (result.status === "error") {
+      console.log(`[amenities] retrying category=${factor.category} after first attempt failed`);
+      await sleep(BETWEEN_FACTOR_DELAY_MS);
+      result = await fetchAmenitiesForFactor(listingLat, listingLng, factor);
+      if (result.status === "error") {
+        console.log(`[amenities] retry failed for category=${factor.category}, will count as 0 in score`);
+      }
+    }
+
     results.push(result);
 
     if (factor !== factors.at(-1)) {
@@ -946,6 +957,20 @@ export default {
         const waypointResult = calculateWaypointProximityScore(waypointsWithRoutes);
         const amenityResult = calculateAmenityScore(amenityResults);
         const scoreResponse: ScoreResponse = calculateTotalScore(waypointResult, amenityResult);
+
+        // --- Score breakdown log ---
+        const wpBreakdown = waypointResult.waypoints.map((w) =>
+          `  ${w.label} (${w.placeType}, p=${w.priority}): duration=${w.drivingDurationS}s score=${(w.commuteScore * 100).toFixed(0)}% weight=${w.effectiveWeight.toFixed(2)}`
+        ).join("\n");
+        const amBreakdown = amenityResult.categories.map((c) =>
+          `  ${c.category} (${c.importance}): found=${c.foundCount}/${c.expectedCount} status=${c.status} score=${(c.categoryScore * 100).toFixed(0)}% weight=${c.importanceWeight.toFixed(2)}`
+        ).join("\n");
+        console.log(
+          `[score] address="${payload.address}" lat=${lat} lng=${lng}\n` +
+          `[score] TOTAL=${scoreResponse.score} waypoints=${waypointResult.score.toFixed(1)}/50 amenities=${amenityResult.score.toFixed(1)}/50\n` +
+          `[score] Waypoint breakdown:\n${wpBreakdown}\n` +
+          `[score] Amenity breakdown:\n${amBreakdown}`
+        );
 
         // Claude narrative generation (non-blocking — falls back gracefully)
         const anthropicKey = env.ANTHROPIC_API_KEY?.trim();
