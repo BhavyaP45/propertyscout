@@ -29,7 +29,10 @@ export async function fetchDrivingRoute(
       clearTimeout(timeoutId);
     }
 
-    if (!response.ok) return null;
+    if (!response.ok) {
+      console.log(`[osrm] route failed: ${response.status} ${response.statusText} url=${url}`);
+      return null;
+    }
 
     const data = (await response.json()) as OsrmRouteResponse;
     const route = data.routes?.[0];
@@ -38,7 +41,9 @@ export async function fetchDrivingRoute(
     }
 
     return { distanceM: route.distance, durationS: route.duration };
-  } catch {
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "unknown error";
+    console.log(`[osrm] route error: ${msg}`);
     return null;
   }
 }
