@@ -81,7 +81,22 @@ export type Database = {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      replace_waypoints: {
+        Args: { new_waypoints: Json };
+        Returns: {
+          id: string;
+          user_id: string;
+          label: string;
+          address: string;
+          lat: number;
+          lng: number;
+          place_type: "work" | "school" | "medical" | "family" | "other";
+          priority: number;
+          created_at: string;
+        }[];
+      };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };

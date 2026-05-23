@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createRouteClient } from "@/lib/supabase/route";
 import { waypointCreateSchema } from "@/lib/validations/waypoint.schema";
+import type { Json } from "@/types/database.types";
 
 export async function GET() {
   const supabase = await createRouteClient();
@@ -80,23 +81,12 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: parsed.error.message }, { status: 400 });
   }
 
-  const { error: deleteError } = await supabase.from("waypoints").delete().eq("user_id", user.id);
-  if (deleteError) {
-    return NextResponse.json({ error: deleteError.message }, { status: 400 });
-  }
+  const { data, error } = await supabase.rpc("replace_waypoints", {
+    new_waypoints: parsed.data.waypoints as unknown as Json,
+  });
 
-  const { data, error: insertError } = await supabase
-    .from("waypoints")
-    .insert(
-      parsed.data.waypoints.map((waypoint) => ({
-        user_id: user.id,
-        ...waypoint,
-      })),
-    )
-    .select("*");
-
-  if (insertError) {
-    return NextResponse.json({ error: insertError.message }, { status: 400 });
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
   return NextResponse.json(data);

@@ -914,7 +914,10 @@ export default {
       }
 
       try {
-        const profile = await getProfileForUser(user.id, env);
+        const [profile, waypoints] = await Promise.all([
+          getProfileForUser(user.id, env),
+          getWaypointsForUser(user.id, env),
+        ]);
         if (!profile || !profile.onboarding_complete) {
           return Response.json({ error: "Onboarding not complete", code: "PROFILE_INCOMPLETE" }, { status: 400 });
         }
@@ -924,20 +927,18 @@ export default {
           return Response.json({ error: "No preference factors found", code: "PROFILE_INCOMPLETE" }, { status: 400 });
         }
 
-        const waypoints = await getWaypointsForUser(user.id, env);
-
-        // OSRM driving routes — sequential per CLAUDE.md
-        const waypointsWithRoutes = [];
-        for (const wp of waypoints) {
-          const route = await fetchDrivingRoute(lat, lng, wp.lat, wp.lng);
-          waypointsWithRoutes.push({
-            label: wp.label,
-            placeType: wp.place_type,
-            priority: wp.priority,
-            drivingDurationS: route?.durationS ?? null,
-            drivingDistanceM: route?.distanceM ?? null,
-          });
-        }
+        const waypointsWithRoutes = await Promise.all(
+          waypoints.map(async (wp) => {
+            const route = await fetchDrivingRoute(lat, lng, wp.lat, wp.lng);
+            return {
+              label: wp.label,
+              placeType: wp.place_type,
+              priority: wp.priority,
+              drivingDurationS: route?.durationS ?? null,
+              drivingDistanceM: route?.distanceM ?? null,
+            };
+          }),
+        );
 
         // Amenities via Overpass — sequential with delay (existing pattern)
         const amenityResults = await fetchAmenitiesForFactors(lat, lng, factors);
