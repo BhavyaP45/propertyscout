@@ -23,8 +23,8 @@ export function SuggestionChips({
           type="button"
           className={
             selectedTags.includes(chip)
-              ? "rounded-full border border-blue-700 bg-blue-700 px-3 py-1 text-sm text-white"
-              : "rounded-full border border-slate-300 bg-white px-3 py-1 text-sm text-slate-700 hover:bg-slate-100"
+              ? "rounded-full border border-grape bg-grape px-3 py-1 text-sm text-white"
+              : "rounded-full border border-[#E8E6EF] bg-white px-3 py-1 text-sm text-ps-slate hover:bg-cloud"
           }
           onClick={() => onToggle(chip)}
         >

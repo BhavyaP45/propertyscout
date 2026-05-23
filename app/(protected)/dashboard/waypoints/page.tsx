@@ -27,8 +27,8 @@ export default async function DashboardWaypointsPage() {
   return (
     <main className="mx-auto w-full max-w-7xl space-y-4 px-4 py-6">
       <Card>
-        <h1 className="text-2xl font-semibold text-slate-900">Edit waypoints</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <h1 className="text-2xl font-semibold text-midnight">Edit waypoints</h1>
+        <p className="mt-1 text-sm text-ps-slate">
           Update your saved waypoints and keep your commute scoring accurate.
         </p>
       </Card>

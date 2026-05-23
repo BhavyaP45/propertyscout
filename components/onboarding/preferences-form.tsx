@@ -63,16 +63,16 @@ export function PreferencesForm({
   return (
     <form className="space-y-4" onSubmit={onSubmit}>
       <div>
-        <label className="mb-2 block text-sm font-medium text-slate-700">
+        <label className="mb-2 block text-sm font-medium text-ps-slate">
           Lifestyle preferences
         </label>
         <textarea
-          className="min-h-56 w-full rounded-md border border-slate-300 bg-white p-3 text-sm outline-none focus:border-blue-500"
+          className="min-h-56 w-full rounded-md border border-[#E8E6EF] bg-white p-3 text-sm outline-none focus:border-grape"
           placeholder={placeholder}
           maxLength={1000}
           {...form.register("raw_preference_text")}
         />
-        <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
+        <div className="mt-2 flex items-center justify-between text-xs text-mist">
           <p>Optional. Up to 1000 characters.</p>
           <p>{value.length}/1000</p>
         </div>

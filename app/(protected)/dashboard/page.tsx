@@ -6,7 +6,8 @@ import { PreferencesSummary } from "@/components/dashboard/preferences-summary";
 import { WaypointSummary } from "@/components/dashboard/waypoint-summary";
 import type { Waypoint } from "@/components/map/types";
 import { Card } from "@/components/ui/card";
-import { createClient, getUser } from "@/lib/supabase/server";
+import { Wordmark } from "@/components/ui/wordmark";
+import { createClient } from "@/lib/supabase/server";
 
 export default async function DashboardPage({
   searchParams,
@@ -54,8 +55,9 @@ export default async function DashboardPage({
 
   return (
     <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
+      <Wordmark size="md" className="mb-2" />
       {waypointSaveSuccess ? (
-        <Card className="border-emerald-200 bg-emerald-50 text-emerald-900">
+        <Card className="border-lime-pale bg-lime-light text-lime-deep">
           <p className="text-sm font-medium">Waypoints updated successfully.</p>
         </Card>
       ) : null}
@@ -70,11 +72,11 @@ export default async function DashboardPage({
               className="rounded-full"
             />
           ) : (
-            <div className="h-14 w-14 rounded-full bg-slate-200" />
+            <div className="h-14 w-14 rounded-full bg-cloud" />
           )}
           <div>
-            <h1 className="text-xl font-semibold text-slate-900">{profile.full_name ?? "Property Scout user"}</h1>
-            <p className="text-sm text-slate-600">{profile.email ?? user.email}</p>
+            <h1 className="text-xl font-semibold text-midnight">{profile.full_name ?? "Property Scout user"}</h1>
+            <p className="text-sm text-ps-slate">{profile.email ?? user.email}</p>
           </div>
         </div>
         <AccountActions />
@@ -82,10 +84,10 @@ export default async function DashboardPage({
 
       <Card className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-slate-900">Waypoints</h2>
+          <h2 className="text-lg font-semibold text-midnight">Waypoints</h2>
           <Link
             href="/dashboard/waypoints"
-            className="text-sm font-medium text-blue-700 hover:text-blue-800"
+            className="text-sm font-medium text-grape hover:text-grape-deep"
           >
             Open map editor
           </Link>
@@ -94,7 +96,7 @@ export default async function DashboardPage({
       </Card>
 
       <Card className="space-y-3">
-        <h2 className="text-lg font-semibold text-slate-900">Preferences</h2>
+        <h2 className="text-lg font-semibold text-midnight">Preferences</h2>
         <PreferencesSummary
           rawPreferenceText={profile.raw_preference_text}
           preferenceTags={profile.preference_tags}
