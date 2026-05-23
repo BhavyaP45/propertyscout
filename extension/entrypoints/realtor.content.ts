@@ -80,81 +80,118 @@ const SIDEBAR_CSS = `
   }
   .sb-close:hover { color: #1A1625; }
 
-  /* --- Score display --- */
-  .sb-score-section { padding: 16px 14px 12px; border-bottom: 0.5px solid #E8E6EF; text-align: center; }
+  /* --- Score display (arc gauge) --- */
+  .sb-score-section {
+    padding: 16px 14px 14px; border-bottom: 0.5px solid #E8E6EF;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .sb-arc-wrap { position: relative; width: 160px; height: 96px; }
+  .sb-arc-svg { width: 100%; height: auto; display: block; }
+  .sb-arc-fill { transition: stroke-dashoffset 0.7s cubic-bezier(.4,0,.2,1); }
+  .sb-arc-label {
+    position: absolute; bottom: 10px; left: 0; right: 0;
+    display: flex; align-items: baseline; justify-content: center; gap: 2px;
+  }
   .sb-score-big {
-    font-size: 42px; font-weight: 800; line-height: 1; color: #1A1625;
+    font-size: 36px; font-weight: 800; line-height: 1; color: #1A1625;
     font-family: 'Bricolage Grotesque', sans-serif; letter-spacing: -1.5px;
   }
-  .sb-score-of { font-size: 11px; color: #9C98B0; font-weight: 400; margin-top: 2px; }
-  .sb-bar-track { height: 6px; background: #F4F3F8; border-radius: 3px; margin: 12px 0 10px; }
-  .sb-bar-fill { height: 100%; border-radius: 3px; background: #FF8A29; transition: width 0.4s ease; }
+  .sb-score-of { font-size: 12px; color: #9C98B0; font-weight: 400; }
   .sb-rescore {
-    border: 2px solid #C4B5FD; border-radius: 12px; background: transparent;
-    color: #8B5CF6; padding: 4px 14px; font-size: 12px; font-weight: 600;
+    margin-top: 10px;
+    border: 1.5px solid #E8E6EF; border-radius: 8px; background: transparent;
+    color: #64607A; padding: 4px 14px; font-size: 11px; font-weight: 500;
     cursor: pointer; font-family: 'Outfit', sans-serif;
     transition: color 0.15s, border-color 0.15s, background 0.15s;
   }
-  .sb-rescore:hover:not(:disabled) { background: #F0EAFE; border-color: #8B5CF6; }
+  .sb-rescore:hover:not(:disabled) { background: #F4F3F8; border-color: #C4B5FD; color: #8B5CF6; }
   .sb-rescore:disabled { opacity: 0.5; cursor: not-allowed; }
 
   /* --- Body & sections --- */
-  .sb-body { overflow-y: auto; padding: 10px 14px 14px; flex: 1; }
-  .sb-section { margin-bottom: 14px; }
+  .sb-body { overflow-y: auto; padding: 6px 14px 14px; flex: 1; }
+  .sb-section { margin-bottom: 18px; position: relative; }
   .sb-section:last-child { margin-bottom: 0; }
-  .sb-section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-  .sb-section-title {
-    font-size: 12px; font-weight: 500; color: #9C98B0;
-    text-transform: uppercase; letter-spacing: 0.15em; font-family: 'Outfit', sans-serif;
+  .sb-section-header {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: 10px; padding-bottom: 6px;
+    border-bottom: 1.5px solid #E8E6EF;
   }
-  .sb-section-score { font-size: 11px; font-weight: 500; color: #9C98B0; }
+  .sb-section-title {
+    font-size: 13px; font-weight: 700; color: #1A1625;
+    font-family: 'Bricolage Grotesque', sans-serif; letter-spacing: -0.3px;
+  }
+  .sb-section-score {
+    font-size: 12px; font-weight: 600; color: #FF8A29;
+    font-family: 'Bricolage Grotesque', sans-serif;
+  }
 
   /* --- Data rows (waypoints & amenities) --- */
   .sb-row {
-    border: 0.5px solid #E8E6EF; border-radius: 14px;
-    background: #F4F3F8; padding: 8px 10px; margin-bottom: 6px;
+    border: none; border-radius: 0;
+    background: transparent; padding: 7px 0 7px 10px; margin-bottom: 0;
+    border-left: 2px solid #E8E6EF;
+    transition: border-color 0.15s;
   }
+  .sb-row:hover { border-left-color: #C4B5FD; }
+  .sb-row + .sb-row { margin-top: 2px; }
   .sb-row:last-child { margin-bottom: 0; }
-  .sb-row-main { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; }
-  .sb-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1A1625; }
-  .sb-row-details { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; font-size: 11px; color: #64607A; }
-  .sb-sep { color: #9C98B0; }
+  .sb-row-main { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+  .sb-row-label {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: #1A1625; font-weight: 500;
+  }
+  .sb-row-details { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; font-size: 11px; color: #64607A; }
+  .sb-sep { color: #D4D1DE; font-size: 10px; }
   .sb-muted { color: #9C98B0; }
   .sb-error-text { color: #CC6400; }
 
   /* --- Badges & chips --- */
   .sb-type-badge {
-    font-size: 10px; color: #64607A; background: #FEFEFE;
-    border: 0.5px solid #E8E6EF; border-radius: 20px; padding: 1px 6px; flex-shrink: 0;
+    font-size: 9px; color: #9C98B0; background: transparent;
+    border: 1px solid #E8E6EF; border-radius: 4px; padding: 0px 5px; flex-shrink: 0;
+    text-transform: uppercase; letter-spacing: 0.06em; font-weight: 500;
   }
-  .sb-importance-badge { font-size: 10px; border-radius: 20px; padding: 1px 6px; flex-shrink: 0; font-weight: 600; }
+  .sb-importance-badge {
+    font-size: 9px; border-radius: 4px; padding: 0px 5px; flex-shrink: 0;
+    font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+  }
   .sb-importance-badge[data-importance="critical"] { color: #CC6400; background: #FFF3E5; }
   .sb-importance-badge[data-importance="high"] { color: #CC6400; background: #FFF3E5; }
   .sb-importance-badge[data-importance="medium"] { color: #5B21B6; background: #F0EAFE; }
-  .sb-importance-badge[data-importance="low"] { color: #9C98B0; background: #F4F3F8; }
-  .sb-amenity-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .sb-importance-badge[data-importance="low"] { color: #9C98B0; background: transparent; border: 1px solid #E8E6EF; }
+  .sb-amenity-list { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
   .sb-amenity-chip {
-    font-size: 10px; color: #64607A; background: #FEFEFE;
-    border: 0.5px solid #E8E6EF; border-radius: 20px; padding: 2px 8px;
+    font-size: 10px; color: #64607A; background: #F4F3F8;
+    border: none; border-radius: 4px; padding: 2px 6px;
   }
 
   /* --- Status indicators --- */
-  .sb-good { color: #3DD68C; flex-shrink: 0; width: 16px; display: flex; align-items: center; }
+  .sb-good { color: #1A8F55; flex-shrink: 0; width: 16px; display: flex; align-items: center; }
   .sb-bad { color: #CC6400; flex-shrink: 0; width: 16px; display: flex; align-items: center; }
   .sb-partial { color: #FF8A29; flex-shrink: 0; width: 16px; display: flex; align-items: center; }
   .sb-neutral { color: #9C98B0; flex-shrink: 0; width: 16px; display: flex; align-items: center; }
   .sb-empty { font-size: 11px; color: #9C98B0; padding: 6px 0; }
 
-  /* --- Strength/weakness pills --- */
+  /* --- Strength/weakness callouts --- */
   .sb-narrative-item {
-    display: flex; align-items: center; gap: 6px;
-    font-size: 11px; font-weight: 600; line-height: 1.4;
-    border-radius: 20px; padding: 4px 10px; margin-bottom: 4px;
+    display: flex; align-items: flex-start; gap: 8px;
+    font-size: 12px; font-weight: 400; line-height: 1.45;
+    border-radius: 0; padding: 6px 0 6px 10px; margin-bottom: 0;
+    border-left: 2.5px solid transparent;
   }
+  .sb-narrative-item + .sb-narrative-item { margin-top: 1px; }
   .sb-narrative-item:last-child { margin-bottom: 0; }
-  .sb-narrative-item svg { flex-shrink: 0; }
-  .sb-narrative-strength { background: #E5FBF0; color: #1A8F55; }
-  .sb-narrative-weakness { background: #FFF3E5; color: #CC6400; }
+  .sb-narrative-item svg { flex-shrink: 0; margin-top: 2px; }
+  .sb-narrative-strength {
+    background: transparent; color: #1A1625;
+    border-left-color: #3DD68C;
+  }
+  .sb-narrative-strength svg { color: #1A8F55; }
+  .sb-narrative-weakness {
+    background: transparent; color: #1A1625;
+    border-left-color: #FF8A29;
+  }
+  .sb-narrative-weakness svg { color: #CC6400; }
 
   /* --- Header actions & DEV toggle --- */
   .sb-header-actions { display: flex; align-items: center; gap: 6px; }
