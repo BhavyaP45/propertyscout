@@ -38,7 +38,7 @@ export function PreferencesSummary({ rawPreferenceText, preferenceTags }: Props)
       {editing ? (
         <div className="space-y-2">
           <textarea
-            className="min-h-40 w-full rounded border border-slate-300 p-3 text-sm"
+            className="min-h-40 w-full rounded border border-[#E8E6EF] p-3 text-sm"
             value={text}
             onChange={(event) => setText(event.target.value)}
             maxLength={1000}
@@ -58,7 +58,7 @@ export function PreferencesSummary({ rawPreferenceText, preferenceTags }: Props)
         </div>
       ) : (
         <div className="space-y-2">
-          <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-700">
+          <p className="rounded-md bg-cloud p-3 text-sm text-ps-slate">
             {text || "No preferences saved yet."}
           </p>
           {selectedTags.length > 0 ? (
@@ -66,7 +66,7 @@ export function PreferencesSummary({ rawPreferenceText, preferenceTags }: Props)
               {selectedTags.map((tag) => (
                 <span
                   key={tag}
-                  className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700"
+                  className="rounded-full border border-grape-pale bg-grape-light px-3 py-1 text-xs font-medium text-grape"
                 >
                   {tag}
                 </span>

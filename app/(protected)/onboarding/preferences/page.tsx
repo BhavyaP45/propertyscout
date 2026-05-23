@@ -22,8 +22,8 @@ export default async function PreferencesPage() {
   return (
     <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-8">
       <Card>
-        <h1 className="text-2xl font-semibold text-slate-900">Step 2: Lifestyle preferences</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <h1 className="text-2xl font-semibold text-midnight">Step 2: Lifestyle preferences</h1>
+        <p className="mt-1 text-sm text-ps-slate">
           Tell us what matters most in your home and neighborhood.
         </p>
       </Card>
