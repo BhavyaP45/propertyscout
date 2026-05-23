@@ -10,6 +10,10 @@ security definer
 set search_path = public
 as $$
 begin
+  if jsonb_array_length(new_waypoints) > 10 then
+    raise exception 'Maximum 10 waypoints allowed';
+  end if;
+
   delete from public.waypoints where user_id = auth.uid();
 
   return query
@@ -26,3 +30,5 @@ begin
     returning *;
 end;
 $$;
+
+revoke execute on function public.replace_waypoints(jsonb) from anon;

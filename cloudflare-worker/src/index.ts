@@ -961,7 +961,8 @@ export default {
         }
 
         return Response.json(scoreResponse);
-      } catch {
+      } catch (err) {
+        console.error("[score] Scoring failed", err);
         return jsonError("Scoring failed", 500);
       }
     }
