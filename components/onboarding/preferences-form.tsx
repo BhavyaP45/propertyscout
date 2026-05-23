@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useForm } from "react-hook-form";
 import { apiClient } from "@/lib/api/client";
 import { preferencesSchema } from "@/lib/validations/preferences.schema";
@@ -43,7 +43,7 @@ export function PreferencesForm({
 
   const value = form.watch("raw_preference_text") ?? "";
 
-  const toggleTag = (tag: string) => {
+  const toggleTag = useCallback((tag: string) => {
     setSelectedTags((previous) => {
       const next = previous.includes(tag)
         ? previous.filter((existingTag) => existingTag !== tag)
@@ -51,7 +51,7 @@ export function PreferencesForm({
       form.setValue("preference_tags", next, { shouldValidate: true, shouldDirty: true });
       return next;
     });
-  };
+  }, [form]);
 
   const onSubmit = form.handleSubmit(async (data) => {
     await mutation.mutateAsync({

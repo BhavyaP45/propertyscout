@@ -2,16 +2,16 @@ import { redirect } from "next/navigation";
 import { WaypointManager } from "@/components/map/waypoint-manager";
 import type { Waypoint } from "@/components/map/types";
 import { Card } from "@/components/ui/card";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 
 export default async function OnboardingMapPage() {
-  const supabase = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await getUser();
 
   if (!user) redirect("/");
 
+  const supabase = await createClient();
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select("onboarding_complete")
@@ -37,7 +37,7 @@ export default async function OnboardingMapPage() {
 
   const { data: waypoints, error: waypointsError } = await supabase
     .from("waypoints")
-    .select("*")
+    .select("id, label, address, lat, lng, place_type, priority")
     .eq("user_id", user.id)
     .order("created_at", { ascending: true });
 

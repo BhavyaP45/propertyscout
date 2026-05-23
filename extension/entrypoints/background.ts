@@ -347,34 +347,35 @@ async function handleFetchWaypoints(
     };
   }
 
-  const results: WaypointWithTravel[] = [];
-  for (const waypoint of waypoints) {
-    const straightLineDistanceM = haversineDistanceM(
-      payload.lat,
-      payload.lng,
-      waypoint.lat,
-      waypoint.lng,
-    );
-
-    let driving: WaypointWithTravel["driving"] = null;
-    try {
-      driving = await queryOSRM(
+  const results = await Promise.all(
+    waypoints.map(async (waypoint) => {
+      const straightLineDistanceM = haversineDistanceM(
         payload.lat,
         payload.lng,
         waypoint.lat,
         waypoint.lng,
-        "driving",
       );
-    } catch {
-      // OSRM failure — driving stays null
-    }
 
-    results.push({
-      ...waypoint,
-      straightLineDistanceM,
-      driving,
-    });
-  }
+      let driving: WaypointWithTravel["driving"] = null;
+      try {
+        driving = await queryOSRM(
+          payload.lat,
+          payload.lng,
+          waypoint.lat,
+          waypoint.lng,
+          "driving",
+        );
+      } catch {
+        // OSRM failure — driving stays null
+      }
+
+      return {
+        ...waypoint,
+        straightLineDistanceM,
+        driving,
+      };
+    }),
+  );
 
   return { success: true, data: results };
 }

@@ -6,20 +6,20 @@ import { PreferencesSummary } from "@/components/dashboard/preferences-summary";
 import { WaypointSummary } from "@/components/dashboard/waypoint-summary";
 import type { Waypoint } from "@/components/map/types";
 import { Card } from "@/components/ui/card";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 
 export default async function DashboardPage({
   searchParams,
 }: {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const supabase = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await getUser();
 
   if (!user) redirect("/");
 
+  const supabase = await createClient();
   const [{ data: profile, error: profileError }, { data: waypoints, error: waypointsError }] =
     await Promise.all([
       supabase
@@ -31,7 +31,7 @@ export default async function DashboardPage({
         .maybeSingle(),
       supabase
         .from("waypoints")
-        .select("*")
+        .select("id, label, address, lat, lng, place_type, priority")
         .eq("user_id", user.id)
         .order("created_at", { ascending: true }),
     ]);

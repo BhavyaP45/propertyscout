@@ -11,8 +11,9 @@ export function WaypointSummary({ initialWaypoints }: { initialWaypoints: Waypoi
   const queryClient = useQueryClient();
   const { data: waypoints = [] } = useQuery({
     queryKey: waypointsKey,
-    queryFn: async () => initialWaypoints,
+    queryFn: () => apiClient.listWaypoints() as Promise<Waypoint[]>,
     initialData: initialWaypoints,
+    staleTime: 30_000,
   });
 
   const updateMutation = useMutation({

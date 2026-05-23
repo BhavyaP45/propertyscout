@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
@@ -25,13 +25,13 @@ export function PreferencesSummary({ rawPreferenceText, preferenceTags }: Props)
     onSuccess: () => setEditing(false),
   });
 
-  const toggleTag = (tag: string) => {
+  const toggleTag = useCallback((tag: string) => {
     setSelectedTags((previous) =>
       previous.includes(tag)
         ? previous.filter((existingTag) => existingTag !== tag)
         : [...previous, tag],
     );
-  };
+  }, []);
 
   return (
     <div className="space-y-3">

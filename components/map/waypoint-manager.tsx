@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LocalWaypoint, Waypoint } from "@/components/map/types";
 import { WaypointPanel } from "@/components/map/waypoint-panel";
@@ -47,15 +47,23 @@ export function WaypointManager({
   const redirectTarget = onSuccess ?? (mode === "edit" ? "/dashboard?waypointsSaved=1" : "/onboarding/preferences");
   const ctaLabel = mode === "edit" ? "Save Changes" : "Save & Continue";
 
-  const updateWaypoint = (id: string, update: Partial<LocalWaypoint>) => {
+  const updateWaypoint = useCallback((id: string, update: Partial<LocalWaypoint>) => {
     setWaypoints((previous) =>
       previous.map((waypoint) => (waypoint.id === id ? { ...waypoint, ...update } : waypoint)),
     );
-  };
+  }, []);
 
-  const removeWaypoint = (id: string) => {
+  const removeWaypoint = useCallback((id: string) => {
     setWaypoints((previous) => previous.filter((waypoint) => waypoint.id !== id));
-  };
+  }, []);
+
+  const handleCreate = useCallback((payload: LocalWaypoint) => {
+    setWaypoints((previous) => [...previous, payload]);
+  }, []);
+
+  const handleDrag = useCallback((id: string, lat: number, lng: number) => {
+    updateWaypoint(id, { lat, lng });
+  }, [updateWaypoint]);
 
   const handleConfirm = async () => {
     setIsSaving(true);
@@ -104,8 +112,8 @@ export function WaypointManager({
       <WaypointMap
         waypoints={waypoints}
         canAddMore={waypoints.length < 10}
-        onCreate={(payload) => setWaypoints((previous) => [...previous, payload])}
-        onDrag={(id, lat, lng) => updateWaypoint(id, { lat, lng })}
+        onCreate={handleCreate}
+        onDrag={handleDrag}
       />
       <div className="space-y-3">
         <p className="text-sm text-slate-600">

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
+import { after } from "next/server";
 import { createRouteClient } from "@/lib/supabase/route";
 import { preferencesSchema } from "@/lib/validations/preferences.schema";
 import { assessPromptInjection } from "@/lib/security/prompt-injection";
 import { processPreferences } from "@/lib/process-preferences";
-import type { ProcessedFactor } from "@/lib/types/processed-factors";
 import type { Json } from "@/types/database.types";
 
 export async function PATCH(request: Request) {
@@ -25,22 +25,11 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Input contains disallowed content" }, { status: 400 });
   }
 
-  let processedFactors: ProcessedFactor[] | null = null;
-  try {
-    processedFactors = await processPreferences({
-      rawPreferenceText: assessment.cleanedText,
-      preferenceTags: parsed.data.preference_tags,
-    });
-  } catch (error) {
-    console.error("Failed to process preference factors with Claude", error);
-  }
-
   const { data, error } = await supabase
     .from("profiles")
     .update({
       raw_preference_text: assessment.cleanedText,
       preference_tags: parsed.data.preference_tags,
-      processed_factors: processedFactors as Json | null,
       onboarding_complete: true,
     })
     .eq("id", user.id)
@@ -50,6 +39,22 @@ export async function PATCH(request: Request) {
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
+
+  after(async () => {
+    try {
+      const processedFactors = await processPreferences({
+        rawPreferenceText: assessment.cleanedText,
+        preferenceTags: parsed.data.preference_tags,
+      });
+      const bgSupabase = await createRouteClient();
+      await bgSupabase
+        .from("profiles")
+        .update({ processed_factors: processedFactors as Json | null })
+        .eq("id", user.id);
+    } catch (err) {
+      console.error("Failed to process preference factors with Claude", err);
+    }
+  });
 
   return NextResponse.json({
     success: true,

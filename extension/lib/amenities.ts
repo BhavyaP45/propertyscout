@@ -1,16 +1,12 @@
 import type { CategoryAmenityResult, NearbyAmenity, TravelMode, WorkerCategoryAmenityResult } from "../types/amenity";
 
 const OSRM_BASE_URL = "https://router.project-osrm.org/route/v1";
-const BETWEEN_CATEGORY_DELAY_MS = 1000;
-
 interface OsrmResponse {
   routes?: Array<{
     distance: number;
     duration: number;
   }>;
 }
-
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export async function queryOSRM(
   fromLat: number,
@@ -115,34 +111,30 @@ export async function enrichAmenitiesWithTravelTimes(
     error?: string;
   }) => void,
 ): Promise<CategoryAmenityResult[]> {
-  const results: CategoryAmenityResult[] = [];
-
-  for (const sourceCategory of sourceCategories) {
-    onCategoryProgress?.({ category: sourceCategory.category, status: "loading" });
-    try {
-      const result = await enrichCategoryWithTravelTimes(listingLat, listingLng, sourceCategory);
-      results.push(result);
-      onCategoryProgress?.({ category: sourceCategory.category, status: "done" });
-    } catch (error) {
-      onCategoryProgress?.({
-        category: sourceCategory.category,
-        status: "error",
-        error: error instanceof Error ? error.message : "Unknown category error",
-      });
-      results.push({
-        category: sourceCategory.category,
-        label: sourceCategory.label || categoryLabel(sourceCategory.category),
-        importance: sourceCategory.importance,
-        searchRadiusM: sourceCategory.searchRadiusM,
-        status: "error",
-        amenities: [],
-        error: error instanceof Error ? error.message : "Unknown category error",
-      });
-    }
-    if (sourceCategory !== sourceCategories.at(-1)) {
-      await sleep(BETWEEN_CATEGORY_DELAY_MS);
-    }
-  }
-
-  return results;
+  return Promise.all(
+    sourceCategories.map(async (sourceCategory) => {
+      onCategoryProgress?.({ category: sourceCategory.category, status: "loading" });
+      try {
+        const result = await enrichCategoryWithTravelTimes(listingLat, listingLng, sourceCategory);
+        onCategoryProgress?.({ category: sourceCategory.category, status: "done" });
+        return result;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unknown category error";
+        onCategoryProgress?.({
+          category: sourceCategory.category,
+          status: "error",
+          error: message,
+        });
+        return {
+          category: sourceCategory.category,
+          label: sourceCategory.label || categoryLabel(sourceCategory.category),
+          importance: sourceCategory.importance,
+          searchRadiusM: sourceCategory.searchRadiusM,
+          status: "error" as const,
+          amenities: [],
+          error: message,
+        };
+      }
+    }),
+  );
 }
