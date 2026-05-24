@@ -39,13 +39,13 @@ const DEFAULT_GEOCODER_URL = "https://photon.komoot.io/api";
 const GEOCODER_URL = import.meta.env.WXT_PUBLIC_GEOCODER_URL ?? DEFAULT_GEOCODER_URL;
 const GEOCODER_REQUEST_GAP_MS = 1200;
 
-type ListingListener = (listings: ListingData[]) => void;
-type ListingField = keyof ListingData;
-type ListingSource = "card" | "detail" | "jsonld" | "inline";
-type FieldSources = Partial<Record<ListingField, string>>;
-type ListingFieldSourcesByKey = Record<string, FieldSources>;
+export type ListingListener = (listings: ListingData[]) => void;
+export type ListingField = keyof ListingData;
+export type ListingSource = "card" | "detail" | "jsonld" | "inline";
+export type FieldSources = Partial<Record<ListingField, string>>;
+export type ListingFieldSourcesByKey = Record<string, FieldSources>;
 
-type CandidateListing = {
+export type CandidateListing = {
   listing: ListingData;
   source: ListingSource;
   fieldSources: FieldSources;
@@ -82,9 +82,11 @@ export type ExtractionDiagnostics = {
   listingFieldSources: ListingFieldSourcesByKey;
 };
 
-type ExtractListingsResult = {
-  listings: ListingData[];
-  diagnostics: ExtractionDiagnostics;
+export type ExtractionResult = {
+  candidates: CandidateListing[];
+  pageType: "search" | "detail" | "other";
+  sourceCounts: ExtractionDiagnostics["sourceCounts"];
+  selectorSignals: ExtractionDiagnostics["selectorSignals"];
 };
 
 const EMPTY_DIAGNOSTICS: ExtractionDiagnostics = {
@@ -118,14 +120,18 @@ const EMPTY_DIAGNOSTICS: ExtractionDiagnostics = {
   listingFieldSources: {},
 };
 
-const SOURCE_PRIORITY: Record<ListingSource, number> = {
+export const SOURCE_PRIORITY: Record<ListingSource, number> = {
   detail: 4,
   inline: 3,
   jsonld: 2,
   card: 1,
 };
 
-export class RealtorListingExtractor {
+// ---------------------------------------------------------------------------
+// Abstract base class — shared extraction infrastructure
+// ---------------------------------------------------------------------------
+
+export abstract class ListingExtractor {
   private readonly listings = new Map<string, ListingData>();
   private readonly listeners = new Set<ListingListener>();
   private readonly geocodeCache = new Map<string, { lat: number; lng: number } | null>();
@@ -134,6 +140,8 @@ export class RealtorListingExtractor {
   private lastGeocodeAt = 0;
   private refreshGeneration = 0;
   private started = false;
+
+  protected abstract extractFromDom(): ExtractionResult;
 
   start(): void {
     if (this.started) return;
@@ -163,12 +171,30 @@ export class RealtorListingExtractor {
     listings: ListingData[];
     diagnostics: ExtractionDiagnostics;
   } {
-    const extraction = extractListingsFromDom();
-    this.diagnostics = extraction.diagnostics;
+    const extraction = this.extractFromDom();
+    const mergedResult = mergeCandidates(extraction.candidates);
+
+    this.diagnostics = {
+      pageType: extraction.pageType,
+      pathname: window.location.pathname,
+      refreshedAt: new Date().toISOString(),
+      sourceCounts: extraction.sourceCounts,
+      selectorSignals: extraction.selectorSignals,
+      geocoding: {
+        attempted: 0,
+        succeeded: 0,
+        failed: 0,
+        cachedHits: 0,
+        cachedMisses: 0,
+        inFlight: 0,
+      },
+      listingFieldSources: mergedResult.fieldSources,
+    };
+
     this.refreshGeneration += 1;
     this.listings.clear();
 
-    for (const listing of extraction.listings) {
+    for (const listing of mergedResult.listings) {
       const key = listingKey(listing);
       if (!key) continue;
       this.listings.set(key, listing);
@@ -316,44 +342,45 @@ export class RealtorListingExtractor {
   }
 }
 
-function extractListingsFromDom(): ExtractListingsResult {
-  const cards = [...document.querySelectorAll(CARD_SELECTORS)] as HTMLElement[];
-  const candidates: CandidateListing[] = [];
-  let cardListings = 0;
+// ---------------------------------------------------------------------------
+// Realtor.ca extractor
+// ---------------------------------------------------------------------------
 
-  for (const card of cards) {
-    const candidate = listingFromCard(card);
-    if (candidate) {
-      candidates.push(candidate);
-      cardListings += 1;
+export class RealtorListingExtractor extends ListingExtractor {
+  protected extractFromDom(): ExtractionResult {
+    const cards = [...document.querySelectorAll(CARD_SELECTORS)] as HTMLElement[];
+    const candidates: CandidateListing[] = [];
+    let cardListings = 0;
+
+    for (const card of cards) {
+      const candidate = listingFromCard(card);
+      if (candidate) {
+        candidates.push(candidate);
+        cardListings += 1;
+      }
     }
-  }
 
-  const detailCandidate = listingFromDetailPage();
-  if (detailCandidate) {
-    candidates.push(detailCandidate);
-  }
+    const detailCandidate = listingFromRealtorDetailPage();
+    if (detailCandidate) {
+      candidates.push(detailCandidate);
+    }
 
-  const jsonLdCandidates = listingsFromJsonLd();
-  candidates.push(...jsonLdCandidates);
+    const jsonLdCandidates = listingsFromJsonLd();
+    candidates.push(...jsonLdCandidates);
 
-  const inlineScriptResult = listingsFromInlineScripts();
-  candidates.push(...inlineScriptResult.listings);
+    const inlineScriptResult = listingsFromRealtorInlineScripts();
+    candidates.push(...inlineScriptResult.listings);
 
-  const mergedResult = mergeCandidates(candidates);
-  const isDetailPage = window.location.pathname.startsWith("/real-estate/");
-  const pageType: ExtractionDiagnostics["pageType"] = isDetailPage
-    ? "detail"
-    : cards.length > 0
-      ? "search"
-      : "other";
+    const isDetailPage = window.location.pathname.startsWith("/real-estate/");
+    const pageType: ExtractionDiagnostics["pageType"] = isDetailPage
+      ? "detail"
+      : cards.length > 0
+        ? "search"
+        : "other";
 
-  return {
-    listings: mergedResult.listings,
-    diagnostics: {
+    return {
+      candidates,
       pageType,
-      pathname: window.location.pathname,
-      refreshedAt: new Date().toISOString(),
       sourceCounts: {
         cardsMatched: cards.length,
         cardListings,
@@ -361,7 +388,7 @@ function extractListingsFromDom(): ExtractListingsResult {
         jsonLdListings: jsonLdCandidates.length,
         inlineListings: inlineScriptResult.listings.length,
         totalBeforeDedupe: candidates.length,
-        totalAfterDedupe: mergedResult.listings.length,
+        totalAfterDedupe: 0,
       },
       selectorSignals: {
         hasListingAddress: !!document.querySelector('[data-testid*="address"]'),
@@ -370,18 +397,13 @@ function extractListingsFromDom(): ExtractListingsResult {
         jsonLdScripts: document.querySelectorAll('script[type="application/ld+json"]').length,
         inlineScriptsScanned: inlineScriptResult.scriptsScanned,
       },
-      geocoding: {
-        attempted: 0,
-        succeeded: 0,
-        failed: 0,
-        cachedHits: 0,
-        cachedMisses: 0,
-        inFlight: 0,
-      },
-      listingFieldSources: mergedResult.fieldSources,
-    },
-  };
+    };
+  }
 }
+
+// ---------------------------------------------------------------------------
+// Realtor.ca-specific extraction functions
+// ---------------------------------------------------------------------------
 
 function listingFromCard(card: HTMLElement): CandidateListing | null {
   const address = firstText(card, [
@@ -415,17 +437,7 @@ function listingFromCard(card: HTMLElement): CandidateListing | null {
   };
 }
 
-function combinePropertyAndBuildingType(propertyType: string, buildingType: string): string {
-  const pt = cleanText(propertyType);
-  const bt = cleanText(buildingType);
-  if (!pt && !bt) return "";
-  if (!bt) return pt;
-  if (!pt) return bt;
-  if (pt.toLowerCase() === bt.toLowerCase()) return pt;
-  return `${pt} / ${bt}`;
-}
-
-function listingFromDetailPage(): CandidateListing | null {
+function listingFromRealtorDetailPage(): CandidateListing | null {
   if (!window.location.pathname.startsWith("/real-estate/")) return null;
 
   const facts = extractLabeledValues(document);
@@ -479,7 +491,7 @@ function listingFromDetailPage(): CandidateListing | null {
   };
 }
 
-function listingsFromInlineScripts(): { listings: CandidateListing[]; scriptsScanned: number } {
+function listingsFromRealtorInlineScripts(): { listings: CandidateListing[]; scriptsScanned: number } {
   const listings: CandidateListing[] = [];
   const scripts = [...document.querySelectorAll("script")];
 
@@ -541,8 +553,6 @@ function listingsFromInlineScripts(): { listings: CandidateListing[]; scriptsSca
     });
   }
 
-  // realtor.ca embeds listing data in a ListingModel constructor call:
-  // new ListingModel('ID', 'boardId', 'MLS#', 'agentId', 'lat', 'lng', 'province', ...)
   for (const script of scripts) {
     const text = script.textContent;
     if (!text) continue;
@@ -555,7 +565,6 @@ function listingsFromInlineScripts(): { listings: CandidateListing[]; scriptsSca
     const lmLng = toNumberValue(lmMatch[6]);
     if (!lmMls && lmLat == null) continue;
 
-    // Check if we already have this listing — if so, fill in missing coords
     const existingIdx = listings.findIndex(
       (c) => c.listing.mlsNumber === lmMls || (lmMls && c.listing.mlsNumber === sanitizeMlsNumber(lmMatch[1])),
     );
@@ -596,7 +605,11 @@ function listingsFromInlineScripts(): { listings: CandidateListing[]; scriptsSca
   return { listings, scriptsScanned: scripts.length };
 }
 
-function listingsFromJsonLd(): CandidateListing[] {
+// ---------------------------------------------------------------------------
+// Shared extraction helpers (exported for use by other site extractors)
+// ---------------------------------------------------------------------------
+
+export function listingsFromJsonLd(): CandidateListing[] {
   const listings: CandidateListing[] = [];
   const scripts = [...document.querySelectorAll('script[type="application/ld+json"]')];
   for (const script of scripts) {
@@ -633,11 +646,9 @@ function listingsFromJsonLd(): CandidateListing[] {
 
         const rawCategory = toStringValue(obj.category);
         const propertyType =
-          // realtor.ca uses "category": "Single Family > House"
           (rawCategory && rawCategory.includes(">") ? rawCategory.replace(/\s*>\s*/g, " / ") : null) ||
           toStringValue(obj.additionalType) ||
           (rawCategory || null) ||
-          // Exclude generic schema.org types like "Product"
           (toStringValue(obj["@type"]) !== "Product" ? toStringValue(obj["@type"]) : null) ||
           toStringValue((obj.mainEntity as Record<string, unknown> | undefined)?.["@type"]);
 
@@ -670,7 +681,7 @@ function listingsFromJsonLd(): CandidateListing[] {
   return listings;
 }
 
-function mergeCandidates(candidates: CandidateListing[]): {
+export function mergeCandidates(candidates: CandidateListing[]): {
   listings: ListingData[];
   fieldSources: ListingFieldSourcesByKey;
 } {
@@ -739,7 +750,7 @@ function mergeListingCandidates(base: CandidateListing, incoming: CandidateListi
   };
 }
 
-function extractLabeledValues(root: ParentNode): Record<string, string[]> {
+export function extractLabeledValues(root: ParentNode): Record<string, string[]> {
   const labeled: Record<string, string[]> = {};
 
   const pushValue = (label: string, value: string) => {
@@ -758,11 +769,9 @@ function extractLabeledValues(root: ParentNode): Record<string, string[]> {
     pushValue(label, value);
   }
 
-  // Realtor.ca Property Summary: bold/strong labels with sibling or child values
   for (const label of root.querySelectorAll("strong, b, [class*='abel'], [class*='title']")) {
     const labelText = cleanText(label.textContent ?? "");
     if (!labelText || labelText.length > 40 || labelText.length < 3) continue;
-    // Check for an adjacent sibling with the value
     const sibling = label.nextElementSibling;
     if (sibling) {
       const siblingText = cleanText(sibling.textContent ?? "");
@@ -771,7 +780,6 @@ function extractLabeledValues(root: ParentNode): Record<string, string[]> {
         continue;
       }
     }
-    // Check parent for a following text node or next child
     const parent = label.parentElement;
     if (parent) {
       const parentText = cleanText(parent.textContent ?? "");
@@ -794,7 +802,7 @@ function extractLabeledValues(root: ParentNode): Record<string, string[]> {
   return labeled;
 }
 
-function factFirst(facts: Record<string, string[]>, keys: string[]): string {
+export function factFirst(facts: Record<string, string[]>, keys: string[]): string {
   for (const key of keys) {
     const values = facts[normalizeLabel(key)];
     if (!values?.length) continue;
@@ -805,7 +813,7 @@ function factFirst(facts: Record<string, string[]>, keys: string[]): string {
   return "";
 }
 
-function firstText(root: ParentNode, selectors: string[]): string {
+export function firstText(root: ParentNode, selectors: string[]): string {
   for (const selector of selectors) {
     const node = root.querySelector(selector);
     if (!node) continue;
@@ -820,22 +828,17 @@ function firstText(root: ParentNode, selectors: string[]): string {
   return "";
 }
 
-function firstDescriptionFromSelectors(root: ParentNode): string {
-  // Try targeted selectors first
-  const description = firstText(root, DETAIL_DESCRIPTION_SELECTORS);
+export function firstDescriptionFromSelectors(root: ParentNode, descriptionSelectors?: string[]): string {
+  const selectors = descriptionSelectors ?? DETAIL_DESCRIPTION_SELECTORS;
+  const description = firstText(root, selectors);
   if (description.length >= 50) return description;
 
-  // Heading-based extraction: find a heading containing "Description" and grab
-  // the prose content from the next sibling element. realtor.ca uses this pattern:
-  //   <h3>Listing Description</h3><div>...agent remarks...</div>
   for (const heading of root.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
     const headingText = cleanText(heading.textContent ?? "").toLowerCase();
     if (!headingText.includes("description") && !headingText.includes("remarks")) continue;
 
-    // Walk next siblings to find the description block
     let sibling = heading.nextElementSibling;
     while (sibling) {
-      // Stop if we hit another heading (different section)
       if (/^h[1-6]$/i.test(sibling.tagName)) break;
 
       const text = cleanText(sibling.textContent ?? "");
@@ -844,9 +847,6 @@ function firstDescriptionFromSelectors(root: ParentNode): string {
     }
   }
 
-  // Prose fallback: find the MOST SPECIFIC (innermost) element with prose content.
-  // Prefer shorter matches over longer ones to avoid grabbing large layout containers
-  // that include the description plus unrelated page content.
   const candidates = root.querySelectorAll("p, div, section");
   let best = "";
   for (const el of candidates) {
@@ -861,8 +861,6 @@ function firstDescriptionFromSelectors(root: ParentNode): string {
     const text = cleanText(el.textContent ?? "");
     const sentenceCount = (text.match(/[.!?]\s/g) ?? []).length;
     if (text.length >= 100 && sentenceCount >= 2) {
-      // Prefer the first qualifying match that is not excessively long.
-      // If best is empty or this is more specific (shorter), prefer it.
       if (!best || (text.length < best.length && text.length >= 100)) {
         best = text;
       }
@@ -871,14 +869,13 @@ function firstDescriptionFromSelectors(root: ParentNode): string {
 
   if (best.length >= 100) return best;
 
-  // Last resort: meta description (short summary)
   const metaDesc = firstText(root, ['meta[name="description"]']);
   if (metaDesc.length >= 20) return metaDesc;
 
   return description.length >= 20 ? description : "";
 }
 
-function firstNumericText(root: ParentNode, selectors: string[]): number | null {
+export function firstNumericText(root: ParentNode, selectors: string[]): number | null {
   for (const selector of selectors) {
     const node = root.querySelector(selector);
     if (!node) continue;
@@ -889,14 +886,14 @@ function firstNumericText(root: ParentNode, selectors: string[]): number | null 
   return null;
 }
 
-function listingKey(listing: ListingData): string {
+export function listingKey(listing: ListingData): string {
   const mls = sanitizeMlsNumber(listing.mlsNumber);
   if (mls) return mls.toLowerCase();
   const address = listing.address.trim().toLowerCase();
   return address || "";
 }
 
-function parseAddressText(raw: string): string {
+export function parseAddressText(raw: string): string {
   if (!raw) return "";
   if (raw.includes("|")) {
     const [streetAddress, city, province, postalCode] = raw.split("|").map((part) => part.trim());
@@ -905,7 +902,7 @@ function parseAddressText(raw: string): string {
   return normalizeAddress({ streetAddress: raw });
 }
 
-function sanitizeMlsNumber(value: string | null | undefined): string | null {
+export function sanitizeMlsNumber(value: string | null | undefined): string | null {
   if (!value) return null;
   const normalized = cleanText(value)
     .replace(/^MLS(?:®)?\s*#?\s*/i, "")
@@ -917,7 +914,7 @@ function sanitizeMlsNumber(value: string | null | undefined): string | null {
   return normalized.toUpperCase();
 }
 
-function extractMlsNumber(text: string): string | null {
+export function extractMlsNumber(text: string): string | null {
   const match =
     text.match(/MLS(?:®)?\s*(?:Number|#)?\s*[:\-]?\s*([A-Za-z0-9-]{4,})/i) ||
     text.match(/Reference\s*Number\s*[:\-]?\s*([A-Za-z0-9-]{4,})/i);
@@ -960,7 +957,7 @@ function chooseNumber(
   return SOURCE_PRIORITY[incomingSource] >= SOURCE_PRIORITY[currentSource] ? incoming : current;
 }
 
-function normalizeAddress(components: {
+export function normalizeAddress(components: {
   streetAddress?: string | null;
   city?: string | null;
   province?: string | null;
@@ -978,27 +975,27 @@ function normalizeAddress(components: {
     .trim();
 }
 
-function normalizeLabel(label: string): string {
+export function normalizeLabel(label: string): string {
   return cleanText(label).toLowerCase().replace(/\s+/g, " ");
 }
 
-function cleanText(value: string): string {
+export function cleanText(value: string): string {
   return decodeJsString(value).replace(/\s+/g, " ").trim();
 }
 
-function decodeJsString(value: string): string {
+export function decodeJsString(value: string): string {
   return value
     .replace(/\\u([\dA-Fa-f]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/\\"/g, '"');
 }
 
-function toStringValue(value: unknown): string | null {
+export function toStringValue(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = cleanText(value);
   return trimmed.length ? trimmed : null;
 }
 
-function firstMatch(input: string, pattern: RegExp): string {
+export function firstMatch(input: string, pattern: RegExp): string {
   const match = input.match(pattern);
   if (!match) return "";
   if (match.groups) {
@@ -1009,7 +1006,7 @@ function firstMatch(input: string, pattern: RegExp): string {
   return typeof capture === "string" ? capture.trim() : "";
 }
 
-function toNumberValue(value: unknown): number | null {
+export function toNumberValue(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string") {
     const parsed = parseFloat(value);
@@ -1018,11 +1015,21 @@ function toNumberValue(value: unknown): number | null {
   return null;
 }
 
-function isPlaceholderValue(value: string): boolean {
+export function isPlaceholderValue(value: string): boolean {
   const normalized = cleanText(value)
     .toLowerCase()
     .replace(/[^a-z0-9/]/g, "");
   return /^(num|number|na|n\/a|null|none|unknown|undefined|notavailable)$/.test(normalized);
+}
+
+export function combinePropertyAndBuildingType(propertyType: string, buildingType: string): string {
+  const pt = cleanText(propertyType);
+  const bt = cleanText(buildingType);
+  if (!pt && !bt) return "";
+  if (!bt) return pt;
+  if (!pt) return bt;
+  if (pt.toLowerCase() === bt.toLowerCase()) return pt;
+  return `${pt} / ${bt}`;
 }
 
 function normalizeAddressForGeocodeRetry(address: string): string {
@@ -1076,4 +1083,3 @@ function parseGeocodeResponse(
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-

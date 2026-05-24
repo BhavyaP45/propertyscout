@@ -306,6 +306,8 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
     );
   };
 
+  const displayAddress = listingData.address?.trim() || null;
+
   /* --- pre-score state: floating button --- */
   if (!result) {
     return (
@@ -319,6 +321,7 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
         >
           {STATE_LABELS[scoreState]}
         </button>
+        {displayAddress && <p className="sb-address-hint">{displayAddress}</p>}
         {errorMsg && <p className="sb-error-toast">{errorMsg}</p>}
         <button
           type="button"
@@ -402,6 +405,7 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
       <div className="sb-score-section">
         <div className="sb-score-big" style={{ color: barColor }}>{result.score}</div>
         <div className="sb-score-of">/ 100</div>
+        {displayAddress && <div className="sb-address">{displayAddress}</div>}
         <div className="sb-bar-track">
           <div className="sb-bar-fill" style={{ width: `${result.score}%`, backgroundColor: barColor }} />
         </div>

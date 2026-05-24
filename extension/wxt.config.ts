@@ -5,10 +5,12 @@ export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   manifest: {
     name: "Property Scout",
-    description: "Personalised property scores on realtor.ca",
+    description: "Personalised property scores on realtor.ca, Zillow, and Zolo",
     permissions: ["storage"],
     host_permissions: [
       "*://*.realtor.ca/*",
+      "*://*.zillow.com/*",
+      "*://*.zolo.ca/*",
       "https://nominatim.openstreetmap.org/*",
       "https://photon.komoot.io/*",
       "https://router.project-osrm.org/*",

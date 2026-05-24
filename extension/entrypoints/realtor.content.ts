@@ -32,6 +32,8 @@ const SIDEBAR_CSS = `
   .sb-pulse { animation: sb-pulse-anim 1.5s ease-in-out infinite; }
   @keyframes sb-pulse-anim { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.85; } }
   .sb-error-toast { margin-top: 6px; font-size: 11px; color: #fca5a5; background: rgba(15, 23, 42, 0.9); border: 1px solid #7f1d1d; border-radius: 6px; padding: 6px 10px; max-width: 220px; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+  .sb-address-hint { margin-top: 4px; font-size: 11px; color: #94a3b8; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+  .sb-address { font-size: 12px; color: #cbd5e1; margin-top: 6px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
   .sb-tab { display: flex; align-items: baseline; gap: 3px; border: none; border-left: 3px solid; border-radius: 0 8px 8px 0; background: rgba(2, 6, 23, 0.94); color: #f8fafc; padding: 10px 14px 10px 12px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); font-family: Inter, ui-sans-serif, system-ui, sans-serif; transition: transform 0.15s; pointer-events: auto; }
   .sb-tab:hover { transform: translateX(-2px); }
