@@ -211,6 +211,8 @@ function listingsFromZillowInlineScripts(): { listings: CandidateListing[]; scri
       continue;
     }
 
+    if (text.includes("__NEXT_DATA__")) continue;
+
     const normalizedText = decodeJsString(text);
 
     const address =
@@ -266,6 +268,7 @@ function listingsFromZillowInlineScripts(): { listings: CandidateListing[]; scri
 }
 
 function extractFromNextData(data: Record<string, unknown>): CandidateListing[] {
+  const seen = new Set<string>();
   const results: CandidateListing[] = [];
 
   const walk = (obj: unknown, depth: number): void => {
@@ -274,6 +277,9 @@ function extractFromNextData(data: Record<string, unknown>): CandidateListing[] 
 
     if (typeof record.zpid === "number" || typeof record.zpid === "string") {
       const zpid = String(record.zpid);
+      if (seen.has(zpid)) return;
+      seen.add(zpid);
+
       const addressData = record.address as Record<string, unknown> | undefined;
       const address = normalizeAddress({
         streetAddress: toStringValue(addressData?.streetAddress) ?? toStringValue(record.streetAddress),
