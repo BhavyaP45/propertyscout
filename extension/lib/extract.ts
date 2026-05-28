@@ -385,6 +385,13 @@ export class RealtorListingExtractor extends ListingExtractor {
       ? [pickBestListing(mergedResult.listings)]
       : mergedResult.listings;
 
+  // A detail page is always one listing. If deduplication produced multiple
+  // (e.g., different MLS keys across sources), collapse to the best one.
+  const finalListings =
+    isDetailPage && mergedResult.listings.length > 1
+      ? [pickBestListing(mergedResult.listings)]
+      : mergedResult.listings;
+
   return {
     listings: finalListings,
     diagnostics: {
