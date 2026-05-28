@@ -1,23 +1,21 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, Outfit } from "next/font/google";
+import { Inter, Roboto_Mono } from "next/font/google";
 import "./globals.css";
 import { QueryProvider } from "@/components/providers/query-provider";
 
-const bricolage = Bricolage_Grotesque({
-  variable: "--font-display",
+const inter = Inter({
+  variable: "--font-geist-sans",
   subsets: ["latin"],
-  weight: ["400", "600", "700", "800"],
 });
 
-const outfit = Outfit({
-  variable: "--font-body",
+const robotoMono = Roboto_Mono({
+  variable: "--font-geist-mono",
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
 });
 
 export const metadata: Metadata = {
-  title: "propertyscout",
-  description: "Score listings. Find your spot.",
+  title: "Property Scout",
+  description: "Personalized property intelligence profile",
 };
 
 export default function RootLayout({
@@ -28,7 +26,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${bricolage.variable} ${outfit.variable} antialiased`}
+        className={`${inter.variable} ${robotoMono.variable} antialiased`}
       >
         <QueryProvider>{children}</QueryProvider>
       </body>

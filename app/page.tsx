@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { Card } from "@/components/ui/card";
-import { Wordmark } from "@/components/ui/wordmark";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function Home() {
@@ -30,37 +29,20 @@ export default async function Home() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-ps-white px-6">
-      <div className="w-full max-w-md space-y-8 text-center">
-        {/* Wordmark */}
-        <Wordmark size="lg" />
-
-        {/* Hero copy */}
-        <div className="space-y-3">
-          <h1 className="font-display text-4xl font-extrabold -tracking-[1.5px] text-midnight">
-            Your apartment hunt, scored.
-          </h1>
-          <p className="text-base text-ps-slate">
-            Score any listing based on what actually matters to you — commute times, grocery runs,
-            the stuff nobody puts in the ad.
-          </p>
-        </div>
-
-        {/* Sign-in card on cloud surface */}
-        <div className="rounded-card bg-cloud px-6 py-8">
-          <Card className="border-0 bg-transparent shadow-none">
-            <p className="mb-4 text-sm font-medium text-mist">
-              Sign in to set your waypoints and start scoring
-            </p>
-            <GoogleSignInButton />
-          </Card>
-        </div>
-
-        {/* Tagline footer */}
-        <p className="text-xs font-medium uppercase tracking-[0.15em] text-mist">
-          Built for students and young renters in Ontario
+    <main className="mx-auto flex min-h-screen w-full max-w-5xl items-center justify-center px-6">
+      <Card className="w-full max-w-lg space-y-4 text-center">
+        <p className="text-xs uppercase tracking-[0.24em] text-slate-500">Property Scout</p>
+        <h1 className="text-3xl font-semibold text-slate-900">
+          Find homes that match your daily life
+        </h1>
+        <p className="text-sm text-slate-600">
+          Sign in to set your waypoints and preferences, then use your profile across Property Scout
+          products.
         </p>
-      </div>
+        <div className="pt-2">
+          <GoogleSignInButton />
+        </div>
+      </Card>
     </main>
   );
 }

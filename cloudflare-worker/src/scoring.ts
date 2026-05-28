@@ -86,9 +86,6 @@ export function calculateWaypointProximityScore(waypoints: WaypointWithRoute[]):
     const effectiveWeight = wp.priority * multiplier;
 
     if (wp.drivingDurationS === null) {
-      // Count unreachable waypoints as 0 in the weighted average (not excluded).
-      // This ensures the score is stable regardless of OSRM availability.
-      totalWeight += effectiveWeight;
       details.push({
         label: wp.label,
         placeType: wp.placeType,
@@ -164,9 +161,6 @@ export function calculateAmenityScore(factors: AmenityResultForScoring[]): {
     const expectedCount = EXPECTED_COUNTS[factor.category] ?? 1;
 
     if (factor.status === "error") {
-      // Count errored categories as 0 in the weighted average (not excluded).
-      // This ensures the score is deterministic regardless of Overpass mirror availability.
-      totalWeight += importanceWeight;
       details.push({
         category: factor.category,
         label: factor.label,

@@ -4,7 +4,6 @@
 
 body {
   margin: 0;
-  font-family: 'Outfit', sans-serif;
-  background: #FEFEFE;
-  color: #1A1625;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #f8fafc;
 }

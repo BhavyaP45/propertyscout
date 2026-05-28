@@ -167,8 +167,8 @@ export function WaypointMap({ waypoints, canAddMore, onCreate, onDrag }: Props) 
 
   return (
     <div className="space-y-3">
-      <div className="rounded-lg border border-[#E8E6EF] bg-white p-3">
-        <label className="mb-2 block text-sm font-medium text-ps-slate">Search address</label>
+      <div className="rounded-lg border border-slate-200 bg-white p-3">
+        <label className="mb-2 block text-sm font-medium text-slate-700">Search address</label>
         <input
           value={query}
           onChange={(event) => {
@@ -176,15 +176,15 @@ export function WaypointMap({ waypoints, canAddMore, onCreate, onDrag }: Props) 
             setSelected(null);
           }}
           placeholder="Search for an address"
-          className="w-full rounded border border-[#E8E6EF] px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-grape-pale"
+          className="w-full rounded border border-slate-300 px-3 py-2 text-sm"
         />
         {results.length > 0 ? (
-          <ul className="mt-2 max-h-48 overflow-auto rounded border border-[#E8E6EF]">
+          <ul className="mt-2 max-h-48 overflow-auto rounded border border-slate-200">
             {results.map((result) => (
               <li key={result.id}>
                 <button
                   type="button"
-                  className="w-full border-b border-[#E8E6EF] px-3 py-2 text-left text-sm hover:bg-cloud"
+                  className="w-full border-b border-slate-200 px-3 py-2 text-left text-sm hover:bg-slate-50"
                   onClick={() => {
                     setSelected(result);
                     mapRef.current?.flyTo({ center: result.center, zoom: 13 });
@@ -221,9 +221,9 @@ export function WaypointMap({ waypoints, canAddMore, onCreate, onDrag }: Props) 
           </Button>
         </div>
       </div>
-      <div ref={containerRef} className="h-[65vh] w-full rounded-lg border border-[#E8E6EF]" />
+      <div ref={containerRef} className="h-[65vh] w-full rounded-lg border border-slate-200" />
       {isResolvingClick ? (
-        <p className="text-xs text-mist">Resolving address for clicked location...</p>
+        <p className="text-xs text-slate-500">Resolving address for clicked location...</p>
       ) : null}
     </div>
   );

@@ -378,23 +378,8 @@ export class RealtorListingExtractor extends ListingExtractor {
         ? "search"
         : "other";
 
-  // A detail page is always one listing. If deduplication produced multiple
-  // (e.g., different MLS keys across sources), collapse to the best one.
-  const finalListings =
-    isDetailPage && mergedResult.listings.length > 1
-      ? [pickBestListing(mergedResult.listings)]
-      : mergedResult.listings;
-
-  // A detail page is always one listing. If deduplication produced multiple
-  // (e.g., different MLS keys across sources), collapse to the best one.
-  const finalListings =
-    isDetailPage && mergedResult.listings.length > 1
-      ? [pickBestListing(mergedResult.listings)]
-      : mergedResult.listings;
-
-  return {
-    listings: finalListings,
-    diagnostics: {
+    return {
+      candidates,
       pageType,
       sourceCounts: {
         cardsMatched: cards.length,
@@ -403,7 +388,7 @@ export class RealtorListingExtractor extends ListingExtractor {
         jsonLdListings: jsonLdCandidates.length,
         inlineListings: inlineScriptResult.listings.length,
         totalBeforeDedupe: candidates.length,
-        totalAfterDedupe: finalListings.length,
+        totalAfterDedupe: 0,
       },
       selectorSignals: {
         hasListingAddress: !!document.querySelector('[data-testid*="address"]'),
@@ -696,38 +681,7 @@ export function listingsFromJsonLd(): CandidateListing[] {
   return listings;
 }
 
-function pickBestListing(listings: ListingData[]): ListingData {
-  // Score each listing by completeness, then merge all fields into the winner.
-  let best = listings[0];
-  let bestScore = -1;
-  for (const listing of listings) {
-    let score = 0;
-    if (listing.address.trim()) score += 1;
-    if (listing.propertyType) score += 1;
-    if (listing.description) score += 1;
-    if (listing.lat != null && listing.lng != null) score += 3; // coords are critical
-    if (listing.mlsNumber) score += 1;
-    if (score > bestScore) {
-      bestScore = score;
-      best = listing;
-    }
-  }
-
-  // Fill any remaining nulls from other listings
-  for (const listing of listings) {
-    if (listing === best) continue;
-    if (!best.address.trim() && listing.address.trim()) best = { ...best, address: listing.address };
-    if (!best.propertyType && listing.propertyType) best = { ...best, propertyType: listing.propertyType };
-    if (!best.description && listing.description) best = { ...best, description: listing.description };
-    if (best.lat == null && listing.lat != null) best = { ...best, lat: listing.lat };
-    if (best.lng == null && listing.lng != null) best = { ...best, lng: listing.lng };
-    if (!best.mlsNumber && listing.mlsNumber) best = { ...best, mlsNumber: listing.mlsNumber };
-  }
-
-  return best;
-}
-
-function mergeCandidates(candidates: CandidateListing[]): {
+export function mergeCandidates(candidates: CandidateListing[]): {
   listings: ListingData[];
   fieldSources: ListingFieldSourcesByKey;
 } {

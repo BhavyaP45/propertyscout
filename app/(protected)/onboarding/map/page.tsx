@@ -23,8 +23,8 @@ export default async function OnboardingMapPage() {
     return (
       <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-8">
         <Card>
-          <h1 className="text-xl font-semibold text-midnight">We couldn&apos;t load your profile</h1>
-          <p className="mt-1 text-sm text-ps-slate">
+          <h1 className="text-xl font-semibold text-slate-900">We couldn&apos;t load your profile</h1>
+          <p className="mt-1 text-sm text-slate-600">
             An error occurred while loading your onboarding data. Please go back to the landing page
             and try signing in again.
           </p>
@@ -50,8 +50,8 @@ export default async function OnboardingMapPage() {
   return (
     <main className="mx-auto w-full max-w-7xl space-y-4 px-4 py-6">
       <Card>
-        <h1 className="text-2xl font-semibold text-midnight">Step 1: Add your waypoints</h1>
-        <p className="mt-1 text-sm text-ps-slate">
+        <h1 className="text-2xl font-semibold text-slate-900">Step 1: Add your waypoints</h1>
+        <p className="mt-1 text-sm text-slate-600">
           Pin places that matter to your daily routine. We use these to score property proximity.
         </p>
       </Card>

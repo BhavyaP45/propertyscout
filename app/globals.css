@@ -3,42 +3,14 @@
 @tailwind utilities;
 
 :root {
-  /* Brand palette */
-  --ps-mango: #FF8A29;
-  --ps-mango-light: #FFF3E5;
-  --ps-mango-pale: #FFD19A;
-  --ps-mango-deep: #CC6400;
-
-  --ps-lime: #3DD68C;
-  --ps-lime-light: #E5FBF0;
-  --ps-lime-pale: #90EDBE;
-  --ps-lime-deep: #1A8F55;
-
-  --ps-grape: #8B5CF6;
-  --ps-grape-light: #F0EAFE;
-  --ps-grape-pale: #C4B5FD;
-  --ps-grape-deep: #5B21B6;
-
-  --ps-midnight: #1A1625;
-  --ps-slate: #64607A;
-  --ps-mist: #9C98B0;
-  --ps-cloud: #F4F3F8;
-  --ps-white: #FEFEFE;
-
-  /* Legacy aliases (existing pages) */
-  --color-background: var(--ps-white);
-  --color-foreground: var(--ps-midnight);
-  --color-accent: var(--ps-mango);
-  --color-muted-bg: var(--ps-cloud);
+  --color-background: #f8fafc;
+  --color-foreground: #0f172a;
+  --color-accent: #2563eb;
+  --color-muted-bg: #e2e8f0;
 }
 
 body {
-  background: var(--ps-white);
-  color: var(--ps-midnight);
-  font-family: var(--font-body), 'Outfit', sans-serif;
-}
-
-/* Display headings default */
-h1, h2, h3 {
-  font-family: var(--font-display), 'Bricolage Grotesque', sans-serif;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
