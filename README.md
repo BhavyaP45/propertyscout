@@ -103,11 +103,11 @@ Score (0–100)
 
 | Phase | Description | Status |
 |---|---|---|
-| 1 | DOM reconnaissance — extraction selectors for realtor.ca | ✅ Done |
-| 2 | Extension scaffold — WXT, content script, background worker, Shadow DOM | ✅ Done |
-| 3 | Auth bridge — web app → extension JWT flow | ✅ Done |
-| 4 | Cloudflare Worker — auth, Overpass proxy, amenity endpoints | ✅ Done |
-| 5 | Scoring UI — unified sidebar component | ✅ Done |
-| 6 | Scoring pipeline — deterministic score + Claude narratives | ✅ Done |
-| 7 | Polish — error states, rate limiting, production hardening | 🔧 In progress |
-| 8 | Analytics + beta test | ⏳ Up next |
+| 1 | DOM reconnaissance — extraction selectors for realtor.ca |  Done |
+| 2 | Extension scaffold — WXT, content script, background worker, Shadow DOM |  Done |
+| 3 | Auth bridge — web app → extension JWT flow |  Done |
+| 4 | Cloudflare Worker — auth, Overpass proxy, amenity endpoints |  Done |
+| 5 | Scoring UI — unified sidebar component |  Done |
+| 6 | Scoring pipeline — deterministic score + Claude narratives |  Done |
+| 7 | Polish — error states, rate limiting, production hardening |  In progress |
+| 8 | Analytics + beta test |  Up next |
