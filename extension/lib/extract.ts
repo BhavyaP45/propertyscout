@@ -173,12 +173,19 @@ export abstract class ListingExtractor {
   } {
     const extraction = this.extractFromDom();
     const mergedResult = mergeCandidates(extraction.candidates);
+    const mergedListings =
+      extraction.pageType === "detail" && mergedResult.listings.length > 1
+        ? [pickBestListing(mergedResult.listings)]
+        : mergedResult.listings;
 
     this.diagnostics = {
       pageType: extraction.pageType,
       pathname: window.location.pathname,
       refreshedAt: new Date().toISOString(),
-      sourceCounts: extraction.sourceCounts,
+      sourceCounts: {
+        ...extraction.sourceCounts,
+        totalAfterDedupe: mergedListings.length,
+      },
       selectorSignals: extraction.selectorSignals,
       geocoding: {
         attempted: 0,
@@ -194,7 +201,7 @@ export abstract class ListingExtractor {
     this.refreshGeneration += 1;
     this.listings.clear();
 
-    for (const listing of mergedResult.listings) {
+    for (const listing of mergedListings) {
       const key = listingKey(listing);
       if (!key) continue;
       this.listings.set(key, listing);
@@ -378,23 +385,8 @@ export class RealtorListingExtractor extends ListingExtractor {
         ? "search"
         : "other";
 
-  // A detail page is always one listing. If deduplication produced multiple
-  // (e.g., different MLS keys across sources), collapse to the best one.
-  const finalListings =
-    isDetailPage && mergedResult.listings.length > 1
-      ? [pickBestListing(mergedResult.listings)]
-      : mergedResult.listings;
-
-  // A detail page is always one listing. If deduplication produced multiple
-  // (e.g., different MLS keys across sources), collapse to the best one.
-  const finalListings =
-    isDetailPage && mergedResult.listings.length > 1
-      ? [pickBestListing(mergedResult.listings)]
-      : mergedResult.listings;
-
-  return {
-    listings: finalListings,
-    diagnostics: {
+    return {
+      candidates,
       pageType,
       sourceCounts: {
         cardsMatched: cards.length,
@@ -403,7 +395,7 @@ export class RealtorListingExtractor extends ListingExtractor {
         jsonLdListings: jsonLdCandidates.length,
         inlineListings: inlineScriptResult.listings.length,
         totalBeforeDedupe: candidates.length,
-        totalAfterDedupe: finalListings.length,
+        totalAfterDedupe: 0,
       },
       selectorSignals: {
         hasListingAddress: !!document.querySelector('[data-testid*="address"]'),
@@ -727,7 +719,7 @@ function pickBestListing(listings: ListingData[]): ListingData {
   return best;
 }
 
-function mergeCandidates(candidates: CandidateListing[]): {
+export function mergeCandidates(candidates: CandidateListing[]): {
   listings: ListingData[];
   fieldSources: ListingFieldSourcesByKey;
 } {

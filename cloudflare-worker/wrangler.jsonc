@@ -3,6 +3,11 @@
   "name": "propertyscout-worker",
   "main": "src/index.ts",
   "compatibility_date": "2026-05-17",
+  "kv_namespaces": [
+    {
+      "binding": "AMENITY_CACHE"
+    }
+  ],
   "vars": {
     "APP_ENV": "development"
   }
