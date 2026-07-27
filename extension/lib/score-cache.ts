@@ -25,3 +25,12 @@ export async function setCachedScore(key: string, result: ScoreResult): Promise<
     [cacheKey]: { result, timestamp: Date.now() } satisfies CachedScore,
   });
 }
+
+export async function clearScoreCache(): Promise<void> {
+  const stored = await chrome.storage.local.get(null);
+  const scoreKeys = Object.keys(stored).filter((key) => key.startsWith("score:"));
+
+  if (scoreKeys.length > 0) {
+    await chrome.storage.local.remove(scoreKeys);
+  }
+}

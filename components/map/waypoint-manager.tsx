@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { LocalWaypoint, Waypoint } from "@/components/map/types";
 import { WaypointPanel } from "@/components/map/waypoint-panel";
 import { Button } from "@/components/ui/button";
+import { clearExtensionScoreCache } from "@/lib/extension-bridge";
 
 const WaypointMap = dynamic(
   () => import("@/components/map/waypoint-map").then((module) => module.WaypointMap),
@@ -98,6 +99,7 @@ export function WaypointManager({
         throw new Error("Waypoint save verification failed. Please try again.");
       }
 
+      await clearExtensionScoreCache();
       router.push(redirectTarget);
       router.refresh();
     } catch (error) {

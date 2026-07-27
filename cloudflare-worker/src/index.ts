@@ -1,5 +1,6 @@
 import { fetchDrivingRoute } from "./osrm";
 import { generateNarrative } from "./narrative";
+import { fetchAmenitiesForFactors, isProcessedFactor, validateListingCoordinates } from "./overpass";
 import { calculateWaypointProximityScore, calculateAmenityScore, calculateTotalScore } from "./scoring";
 import type { ScoreRequest, ScoreResponse } from "./types";
 
@@ -11,6 +12,7 @@ export interface Env {
   SUPABASE_SECRET_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   ANTHROPIC_API_KEY?: string;
+  AMENITY_CACHE?: KVNamespace;
 }
 
 interface SupabaseUser {
@@ -31,73 +33,6 @@ interface WaypointRow {
   place_type: string;
   priority: number;
 }
-
-interface OsmTag {
-  key: string;
-  value: string;
-}
-
-interface ProcessedFactor {
-  category: string;
-  importance: "critical" | "high" | "medium" | "low";
-  notes: string;
-  osm_tags: OsmTag[];
-  search_radius_m: number;
-}
-
-interface OverpassElement {
-  id: number;
-  lat?: number;
-  lon?: number;
-  center?: { lat: number; lon: number };
-  tags?: Record<string, string | undefined>;
-}
-
-interface OverpassResponse {
-  elements?: OverpassElement[];
-}
-
-interface WorkerNearbyAmenity {
-  name: string;
-  lat: number;
-  lng: number;
-  straightLineDistanceM: number;
-}
-
-interface WorkerCategoryAmenityResult {
-  category: string;
-  label: string;
-  importance: ProcessedFactor["importance"];
-  searchRadiusM: number;
-  status: "success" | "error";
-  amenities: WorkerNearbyAmenity[];
-  error?: string;
-}
-
-type NameConfidence = "high-confidence" | "composed" | "weak-generic";
-
-interface ParsedAmenity {
-  id: number;
-  name: string;
-  nameConfidence: NameConfidence;
-  lat: number;
-  lng: number;
-}
-
-interface RankedAmenity extends ParsedAmenity {
-  straightLineDistanceM: number;
-}
-
-const OVERPASS_ENDPOINTS = [
-  "https://overpass.openstreetmap.fr/api/interpreter",
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
-  "https://overpass.openstreetmap.ru/api/interpreter",
-];
-const OVERPASS_TIMEOUT_MS = 15_000;
-const BETWEEN_FACTOR_DELAY_MS = 1000;
-const MAX_AMENITIES_PER_FACTOR = 3;
-const OVERPASS_USER_AGENT = "PropertyScout/1.0 (property-scout-worker; contact@yourdomain.com)";
 
 function jsonError(message: string, status = 400): Response {
   return Response.json({ error: message }, { status });
@@ -874,7 +809,7 @@ export default {
           return jsonError("No preferences configured", 400);
         }
 
-        const results = await fetchAmenitiesForFactors(lat, lng, factors);
+        const results = await fetchAmenitiesForFactors(lat, lng, factors, { cache: env.AMENITY_CACHE });
         return Response.json({ data: results });
       } catch {
         return jsonError("Failed to fetch amenities", 500);
@@ -927,29 +862,46 @@ export default {
           return Response.json({ error: "No preference factors found", code: "PROFILE_INCOMPLETE" }, { status: 400 });
         }
 
-        const waypointsWithRoutes = await Promise.all(
-          waypoints.map(async (wp) => {
-            const route = await fetchDrivingRoute(lat, lng, wp.lat, wp.lng);
-            return {
-              label: wp.label,
-              placeType: wp.place_type,
-              priority: wp.priority,
-              drivingDurationS: route?.durationS ?? null,
-              drivingDistanceM: route?.distanceM ?? null,
-            };
-          }),
-        );
-
-        // Amenities via Overpass — sequential with delay (existing pattern)
-        const amenityResults = await fetchAmenitiesForFactors(lat, lng, factors);
+        const dataStartedAt = Date.now();
+        const [waypointsWithRoutes, amenityResults] = await Promise.all([
+          Promise.all(
+            waypoints.map(async (wp) => {
+              const route = await fetchDrivingRoute(lat, lng, wp.lat, wp.lng);
+              return {
+                label: wp.label,
+                placeType: wp.place_type,
+                priority: wp.priority,
+                drivingDurationS: route?.durationS ?? null,
+                drivingDistanceM: route?.distanceM ?? null,
+              };
+            }),
+          ),
+          fetchAmenitiesForFactors(lat, lng, factors, { cache: env.AMENITY_CACHE }),
+        ]);
+        console.log(`[score] data-fetch elapsed=${Date.now() - dataStartedAt}ms`);
 
         const waypointResult = calculateWaypointProximityScore(waypointsWithRoutes);
         const amenityResult = calculateAmenityScore(amenityResults);
         const scoreResponse: ScoreResponse = calculateTotalScore(waypointResult, amenityResult);
 
-        // Claude narrative generation (non-blocking — falls back gracefully)
+        // --- Score breakdown log ---
+        const wpBreakdown = waypointResult.waypoints.map((w) =>
+          `  ${w.label} (${w.placeType}, p=${w.priority}): duration=${w.drivingDurationS}s score=${(w.commuteScore * 100).toFixed(0)}% weight=${w.effectiveWeight.toFixed(2)}`
+        ).join("\n");
+        const amBreakdown = amenityResult.categories.map((c) =>
+          `  ${c.category} (${c.importance}): found=${c.foundCount}/${c.expectedCount} status=${c.status} score=${(c.categoryScore * 100).toFixed(0)}% weight=${c.importanceWeight.toFixed(2)}`
+        ).join("\n");
+        console.log(
+          `[score] address="${payload.address}" lat=${lat} lng=${lng}\n` +
+          `[score] TOTAL=${scoreResponse.score} waypoints=${waypointResult.score.toFixed(1)}/50 amenities=${amenityResult.score.toFixed(1)}/50\n` +
+          `[score] Waypoint breakdown:\n${wpBreakdown}\n` +
+          `[score] Amenity breakdown:\n${amBreakdown}`
+        );
+
+        // Claude narrative generation is bounded and falls back gracefully.
         const anthropicKey = env.ANTHROPIC_API_KEY?.trim();
         if (anthropicKey) {
+          const narrativeStartedAt = Date.now();
           const narrative = await generateNarrative(anthropicKey, {
             address: payload.address as string,
             description: typeof payload.description === "string" ? payload.description : null,
@@ -958,6 +910,7 @@ export default {
           });
           scoreResponse.strengths = narrative.strengths;
           scoreResponse.weaknesses = narrative.weaknesses;
+          console.log(`[score] narrative elapsed=${Date.now() - narrativeStartedAt}ms`);
         }
 
         return Response.json(scoreResponse);

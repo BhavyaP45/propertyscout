@@ -6,6 +6,7 @@ import { PreferencesSummary } from "@/components/dashboard/preferences-summary";
 import { WaypointSummary } from "@/components/dashboard/waypoint-summary";
 import type { Waypoint } from "@/components/map/types";
 import { Card } from "@/components/ui/card";
+import { Wordmark } from "@/components/ui/wordmark";
 import { createClient, getUser } from "@/lib/supabase/server";
 
 export default async function DashboardPage({

@@ -2,6 +2,7 @@ import type { ScoreResponse, WaypointScoreDetail, CategoryScoreDetail } from "./
 
 const MAX_DESCRIPTION_WORDS = 500;
 const CLAUDE_MODEL = "claude-sonnet-4-20250514";
+const NARRATIVE_TIMEOUT_MS = 8_000;
 
 export interface NarrativeInput {
   address: string;
@@ -122,6 +123,8 @@ export async function generateNarrative(
   apiKey: string,
   input: NarrativeInput,
 ): Promise<NarrativeResult> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), NARRATIVE_TIMEOUT_MS);
   try {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -140,6 +143,7 @@ export async function generateNarrative(
           },
         ],
       }),
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -168,8 +172,15 @@ export async function generateNarrative(
       : [];
     return { strengths, weaknesses };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
+    const message =
+      error instanceof Error && error.name === "AbortError"
+        ? `timed out after ${NARRATIVE_TIMEOUT_MS}ms`
+        : error instanceof Error
+          ? error.message
+          : "Unknown error";
     console.error(`[narrative] Claude API error: ${message}`);
     return FALLBACK;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }

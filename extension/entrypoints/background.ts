@@ -2,7 +2,7 @@ import { defineBackground } from "wxt/utils/define-background";
 import { clearAuthToken, getAuthToken, getTokenTTL, setAuthToken } from "../lib/auth";
 import { enrichAmenitiesWithTravelTimes, queryOSRM } from "../lib/amenities";
 import { haversineDistanceM } from "../lib/geo";
-import { getCachedScore, setCachedScore } from "../lib/score-cache";
+import { clearScoreCache, getCachedScore, setCachedScore } from "../lib/score-cache";
 import type { AmenityResponse, ExtensionMessage, ScoreResponse, WaypointResponse, WorkerAmenitiesOverpassResponse } from "../lib/messages";
 import type { WorkerCategoryAmenityResult } from "../types/amenity";
 import type { ListingData } from "../types/listing";
@@ -488,6 +488,12 @@ export default defineBackground(() => {
       void setAuthToken(message.token).then(() => sendResponse({ success: true }));
       return true;
     }
+
+    if (message.type === "CLEAR_SCORE_CACHE") {
+      void clearScoreCache().then(() => sendResponse({ success: true }));
+      return true;
+    }
+
     return false;
   });
 
