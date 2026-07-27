@@ -6,6 +6,14 @@ A Chrome extension that scores realtor.ca listings against your personal lifesty
 
 ---
 
+## Screenshots
+
+| Waypoint setup | Listing sidebar |
+|---|---|
+| ![Waypoint map](docs/screenshots/waypoints.png) | ![Scoring sidebar](docs/screenshots/sidebar.png) |
+
+---
+
 ## The Problem
 
 Finding housing as a uni student isn't just about price and square footage. It's whether the place is actually close to campus *and* a grocery store *and* transit — all at once. Every data point you need exists somewhere. Nobody's connected them into one place, on the listing page, while you're looking.
@@ -103,11 +111,11 @@ Score (0–100)
 
 | Phase | Description | Status |
 |---|---|---|
-| 1 | DOM reconnaissance — extraction selectors for realtor.ca |  Done |
-| 2 | Extension scaffold — WXT, content script, background worker, Shadow DOM |  Done |
-| 3 | Auth bridge — web app → extension JWT flow |  Done |
-| 4 | Cloudflare Worker — auth, Overpass proxy, amenity endpoints |  Done |
-| 5 | Scoring UI — unified sidebar component |  Done |
-| 6 | Scoring pipeline — deterministic score + Claude narratives |  Done |
-| 7 | Polish — error states, rate limiting, production hardening |  In progress |
-| 8 | Analytics + beta test |  Up next |
+| 1 | DOM reconnaissance — extraction selectors for realtor.ca | Complete |
+| 2 | Extension scaffold — WXT, content script, background worker, Shadow DOM | Complete |
+| 3 | Auth bridge — web app → extension JWT flow | Complete |
+| 4 | Cloudflare Worker — auth, Overpass proxy, amenity endpoints | Complete |
+| 5 | Scoring UI — unified sidebar component | Complete |
+| 6 | Scoring pipeline — deterministic score + Claude narratives | Complete |
+| 7 | Polish — error states, rate limiting, production hardening | In progress |
+| 8 | Analytics + beta test | Up next |
