@@ -6,6 +6,7 @@ import type { WaypointWithTravel } from "../types/waypoint";
 export type ExtensionMessage =
   | { type: "SCORE_LISTING"; payload: ListingData }
   | { type: "AUTH_TOKEN"; token: string }
+  | { type: "CLEAR_SCORE_CACHE" }
   | { type: "GET_AUTH_STATUS" }
   | { type: "GET_TOKEN_TTL" }
   | { type: "LOGOUT" }
