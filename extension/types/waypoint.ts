@@ -14,4 +14,6 @@ export interface WaypointWithTravel extends Waypoint {
     distanceM: number;
     durationS: number;
   } | null;
+  /** Set when the route request failed. No route at all is driving = null without this. */
+  routeError?: string;
 }

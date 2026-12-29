@@ -12,6 +12,7 @@ export interface CategoryScoreDetail {
   category: string;
   label: string;
   importance: string;
+  direction?: "near" | "avoid";
   importanceWeight: number;
   searchRadiusM: number;
   expectedCount: number;
@@ -25,6 +26,11 @@ export interface CategoryScoreDetail {
   error?: string;
 }
 
+export interface ListingSummary {
+  strengths: string[];
+  weaknesses: string[];
+}
+
 export interface ScoreResult {
   score: number;
   waypointProximity: {
@@ -35,6 +41,8 @@ export interface ScoreResult {
     score: number;
     categories: CategoryScoreDetail[];
   };
-  strengths: string[];
-  weaknesses: string[];
+  /** AI summary, present only after the user asks for one. */
+  summary?: ListingSummary;
+  /** ISO date of the amenity data when live map servers failed and saved data was used. */
+  amenitiesStaleSince?: string;
 }

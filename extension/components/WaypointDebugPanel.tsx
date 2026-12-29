@@ -122,7 +122,7 @@ export function WaypointDebugPanel({ lat, lng }: Props) {
                     {formatDistance(wp.driving.distanceM)} &middot; {formatDuration(wp.driving.durationS)} driving
                   </p>
                 ) : (
-                  <p className="psw-warn">OSRM failed</p>
+                  <p className="psw-warn">{wp.routeError ?? "No driving route"}</p>
                 )}
               </div>
             ))}

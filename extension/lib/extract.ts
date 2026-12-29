@@ -1,3 +1,4 @@
+import { pickMainHome } from "./main-home";
 import type { ListingData } from "../types/listing";
 
 const CARD_SELECTORS = [
@@ -175,7 +176,7 @@ export abstract class ListingExtractor {
     const mergedResult = mergeCandidates(extraction.candidates);
     const mergedListings =
       extraction.pageType === "detail" && mergedResult.listings.length > 1
-        ? [pickBestListing(mergedResult.listings)]
+        ? [pickMainHome(mergedResult.listings, this.detailListing(extraction, mergedResult.listings), window.location.pathname)].filter((home) => home !== null)
         : mergedResult.listings;
 
     this.diagnostics = {
@@ -211,6 +212,12 @@ export abstract class ListingExtractor {
     this.notifyListeners(snapshot);
     this.ensureGeocodedListings(snapshot, this.refreshGeneration);
     return { listings: snapshot, diagnostics: this.diagnostics };
+  }
+
+  private detailListing(extraction: ExtractionResult, listings: ListingData[]): ListingData | null {
+    const detail = extraction.candidates.find((candidate) => candidate.source === "detail")?.listing;
+    if (!detail) return null;
+    return listings.find((listing) => listingKey(listing) === listingKey(detail)) ?? detail;
   }
 
   private notifyListeners(snapshot = this.getListings()): void {
@@ -688,37 +695,6 @@ export function listingsFromJsonLd(): CandidateListing[] {
   return listings;
 }
 
-function pickBestListing(listings: ListingData[]): ListingData {
-  // Score each listing by completeness, then merge all fields into the winner.
-  let best = listings[0];
-  let bestScore = -1;
-  for (const listing of listings) {
-    let score = 0;
-    if (listing.address.trim()) score += 1;
-    if (listing.propertyType) score += 1;
-    if (listing.description) score += 1;
-    if (listing.lat != null && listing.lng != null) score += 3; // coords are critical
-    if (listing.mlsNumber) score += 1;
-    if (score > bestScore) {
-      bestScore = score;
-      best = listing;
-    }
-  }
-
-  // Fill any remaining nulls from other listings
-  for (const listing of listings) {
-    if (listing === best) continue;
-    if (!best.address.trim() && listing.address.trim()) best = { ...best, address: listing.address };
-    if (!best.propertyType && listing.propertyType) best = { ...best, propertyType: listing.propertyType };
-    if (!best.description && listing.description) best = { ...best, description: listing.description };
-    if (best.lat == null && listing.lat != null) best = { ...best, lat: listing.lat };
-    if (best.lng == null && listing.lng != null) best = { ...best, lng: listing.lng };
-    if (!best.mlsNumber && listing.mlsNumber) best = { ...best, mlsNumber: listing.mlsNumber };
-  }
-
-  return best;
-}
-
 export function mergeCandidates(candidates: CandidateListing[]): {
   listings: ListingData[];
   fieldSources: ListingFieldSourcesByKey;
@@ -860,10 +836,18 @@ export function firstText(root: ParentNode, selectors: string[]): string {
       if (content && !isPlaceholderValue(content)) return content;
       continue;
     }
-    const text = cleanText(node.textContent ?? "");
+    const text = cleanText(textWithBreaks(node));
     if (text && !isPlaceholderValue(text)) return text;
   }
   return "";
+}
+
+/** Without this, "20 EXAMPLE LANE<br>Toronto" reads as "20 EXAMPLE LANEToronto". */
+function textWithBreaks(node: Element): string {
+  if (!node.querySelector("br")) return node.textContent ?? "";
+  const copy = node.cloneNode(true) as Element;
+  for (const br of [...copy.querySelectorAll("br")]) br.replaceWith(", ");
+  return copy.textContent ?? "";
 }
 
 export function firstDescriptionFromSelectors(root: ParentNode, descriptionSelectors?: string[]): string {
@@ -954,7 +938,7 @@ export function sanitizeMlsNumber(value: string | null | undefined): string | nu
 
 export function extractMlsNumber(text: string): string | null {
   const match =
-    text.match(/MLS(?:®)?\s*(?:Number|#)?\s*[:\-]?\s*([A-Za-z0-9-]{4,})/i) ||
+    text.match(/(?<![A-Za-z])MLS(?:®)?\s*(?:Number|#)?\s*[:\-]?\s*((?=[A-Za-z-]*\d)[A-Za-z0-9-]{4,})/i) ||
     text.match(/Reference\s*Number\s*[:\-]?\s*([A-Za-z0-9-]{4,})/i);
   return sanitizeMlsNumber(match?.[1] ?? null);
 }

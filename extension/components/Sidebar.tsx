@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import type { ScoreResponse } from "../lib/messages";
+import type { Personal } from "../lib/taste";
+import type { ScoreResponse, SummaryResponse } from "../lib/messages";
 import type { ExtractionDiagnostics } from "../lib/extract";
 import type { ListingData } from "../types/listing";
 import type { ScoreResult, WaypointScoreDetail, CategoryScoreDetail } from "../types/score";
@@ -112,19 +113,22 @@ function AmenityRow({ cat }: { cat: CategoryScoreDetail }) {
   }
 
   const met = cat.foundCount >= cat.expectedCount;
-  const indicator = cat.foundCount === 0 ? "-" : met ? "+" : "~";
-  const indicatorClass = cat.foundCount === 0 ? "sb-bad" : met ? "sb-good" : "sb-partial";
+  const avoid = cat.direction === "avoid";
+  const best = avoid ? cat.foundCount === 0 : met;
+  const worst = avoid ? met : cat.foundCount === 0;
+  const indicator = worst ? "-" : best ? "+" : "~";
+  const indicatorClass = worst ? "sb-bad" : best ? "sb-good" : "sb-partial";
 
   return (
     <div className="sb-row">
       <div className="sb-row-main">
         <span className={indicatorClass}>{indicator}</span>
-        <span className="sb-row-label">{cat.label}</span>
+        <span className="sb-row-label">{avoid ? `Avoid: ${cat.label}` : cat.label}</span>
         <span className="sb-importance-badge" data-importance={cat.importance}>{cat.importance}</span>
       </div>
       <div className="sb-row-details">
         <span>
-          {cat.foundCount} found{!met && cat.foundCount > 0 ? ` / ${cat.expectedCount} expected` : ""}
+          {cat.foundCount} found{!avoid && !met && cat.foundCount > 0 ? ` / ${cat.expectedCount} expected` : ""}
         </span>
         <span className="sb-sep">|</span>
         <span>within {formatDistance(cat.searchRadiusM)}</span>
@@ -261,6 +265,10 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
   const [devMode, setDevMode] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const [personal, setPersonal] = useState<Personal | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+
   const hasCoords = Number.isFinite(listingData.lat) && Number.isFinite(listingData.lng);
   const isLoading = scoreState === "loading";
   const canScore = hasCoords && (scoreState === "idle" || scoreState === "error");
@@ -296,12 +304,29 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
         }
 
         setScoreState("idle");
-        setResult({
-          ...response.data,
-          strengths: response.data.strengths ?? [],
-          weaknesses: response.data.weaknesses ?? [],
-        });
+        setResult(response.data);
+        setPersonal(response.personal);
+        setSummaryError(null);
         setOpen(true);
+      },
+    );
+  };
+
+  const handleSummarize = () => {
+    if (!result || summaryLoading) return;
+    setSummaryLoading(true);
+    setSummaryError(null);
+    chrome.runtime.sendMessage(
+      { type: "SUMMARIZE_LISTING", payload: { listing: listingData, score: result } },
+      (response?: SummaryResponse) => {
+        setSummaryLoading(false);
+        if (chrome.runtime.lastError || !response) {
+          setSummaryError("Background worker unreachable");
+        } else if (!response.success) {
+          setSummaryError(response.error);
+        } else {
+          setResult((current) => (current === result ? { ...current, summary: response.data } : current));
+        }
       },
     );
   };
@@ -417,6 +442,15 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
         >
           {isLoading ? "Rescoring..." : "Rescore"}
         </button>
+        {personal && ("error" in personal
+          ? <p className="sb-error-text sb-notice">{personal.error}</p>
+          : <p className="sb-notice">For your taste: <strong>{personal.score}</strong> / 100, learned from {personal.picks} picks</p>)}
+        {errorMsg && <p className="sb-error-text sb-notice">{errorMsg} Showing the earlier score.</p>}
+        {result.amenitiesStaleSince && (
+          <p className="sb-error-text sb-notice">
+            Map servers are down. Amenities are from {new Date(result.amenitiesStaleSince).toLocaleDateString()}.
+          </p>
+        )}
       </div>
 
       <div className="sb-body">
@@ -424,12 +458,21 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
           <DevPanel listings={listings} diagnostics={diagnostics} onRefresh={onRefresh} />
         ) : (
           <>
-            {(result.strengths ?? []).length > 0 && (
+            {!result.summary && (
+              <section className="sb-section">
+                <button type="button" className="sb-rescore" disabled={summaryLoading || isLoading} onClick={handleSummarize}>
+                  {summaryLoading ? "Writing summary..." : "Write AI summary"}
+                </button>
+                {summaryError && <p className="sb-error-text sb-notice">{summaryError}</p>}
+              </section>
+            )}
+
+            {(result.summary?.strengths ?? []).length > 0 && (
               <section className="sb-section">
                 <div className="sb-section-header">
                   <span className="sb-section-title">Strengths</span>
                 </div>
-                {(result.strengths ?? []).map((s, i) => (
+                {(result.summary?.strengths ?? []).map((s, i) => (
                   <div key={i} className="sb-narrative-item sb-narrative-strength">
                     <span className="sb-good">+</span>
                     <span>{s}</span>
@@ -438,12 +481,12 @@ export function Sidebar({ listingData, listings, diagnostics, onRefresh }: Sideb
               </section>
             )}
 
-            {(result.weaknesses ?? []).length > 0 && (
+            {(result.summary?.weaknesses ?? []).length > 0 && (
               <section className="sb-section">
                 <div className="sb-section-header">
                   <span className="sb-section-title">Weaknesses</span>
                 </div>
-                {(result.weaknesses ?? []).map((w, i) => (
+                {(result.summary?.weaknesses ?? []).map((w, i) => (
                   <div key={i} className="sb-narrative-item sb-narrative-weakness">
                     <span className="sb-bad">-</span>
                     <span>{w}</span>

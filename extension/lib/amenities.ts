@@ -2,12 +2,14 @@ import type { CategoryAmenityResult, NearbyAmenity, TravelMode, WorkerCategoryAm
 
 const OSRM_BASE_URL = "https://router.project-osrm.org/route/v1";
 interface OsrmResponse {
+  code?: string;
   routes?: Array<{
     distance: number;
     duration: number;
   }>;
 }
 
+/** Returns null only when no road connects the two points. Any failure throws. */
 export async function queryOSRM(
   fromLat: number,
   fromLng: number,
@@ -19,14 +21,15 @@ export async function queryOSRM(
   const url = `${OSRM_BASE_URL}/${profile}/${coordinates}?overview=false`;
   const response = await fetch(url);
 
-  if (!response.ok) {
-    return null;
+  if (!response.ok && response.status !== 400) {
+    throw new Error(`OSRM HTTP ${response.status}`);
   }
 
   const payload = (await response.json()) as OsrmResponse;
+  if (payload.code === "NoRoute") return null;
   const route = payload.routes?.[0];
   if (!route || !Number.isFinite(route.distance) || !Number.isFinite(route.duration)) {
-    return null;
+    throw new Error(`OSRM returned no usable route (${payload.code ?? "no code"})`);
   }
 
   return {

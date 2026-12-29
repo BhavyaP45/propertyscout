@@ -7,7 +7,8 @@
     "dev": "wxt --host localhost --port 3001",
     "build": "wxt build",
     "zip": "wxt zip",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test lib/ranker.test.ts lib/main-home.test.ts lib/zillow-page.test.ts"
   },
   "dependencies": {
     "@wxt-dev/module-react": "^1.2.2",

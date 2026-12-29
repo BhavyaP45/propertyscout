@@ -1,4 +1,5 @@
 import type { ListingData } from "../types/listing";
+import { listingForZillowPage, zillowPageKind } from "./zillow-page";
 import {
   ListingExtractor,
   listingsFromJsonLd,
@@ -73,15 +74,19 @@ export class ZillowListingExtractor extends ListingExtractor {
     const inlineScriptResult = listingsFromZillowInlineScripts();
     candidates.push(...inlineScriptResult.listings);
 
-    const isDetailPage = /\/homedetails\//.test(window.location.pathname);
-    const pageType = isDetailPage
+    // On a page about one place, its own JSON-LD wins and everything else may be about other homes.
+    const kind = zillowPageKind(window.location.pathname);
+    const pageListing = kind ? listingFromCurrentZillowPage(detailCandidate) : null;
+    const used = pageListing ? [pageListing] : kind === "building" ? [] : candidates;
+
+    const pageType = kind
       ? "detail" as const
       : cards.length > 0
         ? "search" as const
         : "other" as const;
 
     return {
-      candidates,
+      candidates: used,
       pageType,
       sourceCounts: {
         cardsMatched: cards.length,
@@ -133,6 +138,30 @@ function listingFromZillowCard(card: HTMLElement): CandidateListing | null {
       address: "card selector",
       propertyType: listing.propertyType ? "card selector" : undefined,
       mlsNumber: zpid ? "card zpid" : undefined,
+    },
+  };
+}
+
+function listingFromCurrentZillowPage(detail: CandidateListing | null): CandidateListing | null {
+  const blocks = [...document.querySelectorAll('script[type="application/ld+json"]')].map((script) => script.textContent ?? "");
+  const page = listingForZillowPage(blocks, window.location.pathname);
+  if (!page) return null;
+
+  const source = "json-ld for this page";
+  return {
+    listing: {
+      ...page,
+      propertyType: detail?.listing.propertyType || page.propertyType,
+      mlsNumber: detail?.listing.mlsNumber ?? null,
+    },
+    source: "detail",
+    fieldSources: {
+      address: source,
+      propertyType: detail?.listing.propertyType ? detail.fieldSources.propertyType : page.propertyType ? source : undefined,
+      description: page.description ? source : undefined,
+      lat: page.lat != null ? source : undefined,
+      lng: page.lng != null ? source : undefined,
+      mlsNumber: detail?.fieldSources.mlsNumber,
     },
   };
 }

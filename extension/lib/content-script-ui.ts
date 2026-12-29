@@ -69,6 +69,7 @@ export const SIDEBAR_CSS = `
   .sb-sep { color: #334155; }
   .sb-muted { color: #64748b; }
   .sb-error-text { color: #fca5a5; }
+  .sb-notice { margin-top: 8px; font-size: 11px; line-height: 1.4; }
 
   .sb-type-badge { font-size: 10px; color: #94a3b8; background: rgba(51, 65, 85, 0.6); border-radius: 4px; padding: 1px 5px; flex-shrink: 0; }
   .sb-importance-badge { font-size: 10px; border-radius: 4px; padding: 1px 5px; flex-shrink: 0; }

@@ -1,10 +1,12 @@
 import type { ListingData } from "../types/listing";
-import type { ScoreResult } from "../types/score";
+import type { Personal } from "./taste";
+import type { ListingSummary, ScoreResult } from "../types/score";
 import type { CategoryAmenityResult, WorkerCategoryAmenityResult } from "../types/amenity";
 import type { WaypointWithTravel } from "../types/waypoint";
 
 export type ExtensionMessage =
   | { type: "SCORE_LISTING"; payload: ListingData }
+  | { type: "SUMMARIZE_LISTING"; payload: { listing: ListingData; score: ScoreResult } }
   | { type: "AUTH_TOKEN"; token: string }
   | { type: "CLEAR_SCORE_CACHE" }
   | { type: "GET_AUTH_STATUS" }
@@ -14,12 +16,14 @@ export type ExtensionMessage =
   | { type: "FETCH_WAYPOINTS"; payload: { lat: number; lng: number } };
 
 export type ScoreResponse =
-  | { success: true; data: ScoreResult; cached: boolean }
+  | { success: true; data: ScoreResult; cached: boolean; personal: Personal | null }
   | {
       success: false;
       error: string;
-      code: "AUTH_EXPIRED" | "RATE_LIMITED" | "NETWORK_ERROR" | "PROFILE_INCOMPLETE" | "UNKNOWN";
+      code: "AUTH_EXPIRED" | "RATE_LIMITED" | "NETWORK_ERROR" | "PROFILE_INCOMPLETE" | "DATA_UNAVAILABLE" | "UNKNOWN";
     };
+
+export type SummaryResponse = { success: true; data: ListingSummary } | { success: false; error: string };
 
 export type AmenityResponse =
   | { success: true; data: CategoryAmenityResult[] }

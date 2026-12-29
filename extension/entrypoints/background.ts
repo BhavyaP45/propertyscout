@@ -2,11 +2,12 @@ import { defineBackground } from "wxt/utils/define-background";
 import { clearAuthToken, getAuthToken, getTokenTTL, setAuthToken } from "../lib/auth";
 import { enrichAmenitiesWithTravelTimes, queryOSRM } from "../lib/amenities";
 import { haversineDistanceM } from "../lib/geo";
-import { clearScoreCache, getCachedScore, setCachedScore } from "../lib/score-cache";
-import type { AmenityResponse, ExtensionMessage, ScoreResponse, WaypointResponse, WorkerAmenitiesOverpassResponse } from "../lib/messages";
+import { addSummaryToCachedScore, clearScoreCache, getCachedScore, setCachedScore } from "../lib/score-cache";
+import { loadTaste, personalScore, saveTasteListing, toTasteListing, type Personal } from "../lib/taste";
+import type { AmenityResponse, ExtensionMessage, ScoreResponse, SummaryResponse, WaypointResponse, WorkerAmenitiesOverpassResponse } from "../lib/messages";
 import type { WorkerCategoryAmenityResult } from "../types/amenity";
 import type { ListingData } from "../types/listing";
-import type { ScoreResult } from "../types/score";
+import type { ListingSummary, ScoreResult } from "../types/score";
 import type { Waypoint, WaypointWithTravel } from "../types/waypoint";
 
 const WORKER_URL = import.meta.env.WXT_PUBLIC_WORKER_URL ?? "http://localhost:3000";
@@ -357,6 +358,7 @@ async function handleFetchWaypoints(
       );
 
       let driving: WaypointWithTravel["driving"] = null;
+      let routeError: string | undefined;
       try {
         driving = await queryOSRM(
           payload.lat,
@@ -365,19 +367,27 @@ async function handleFetchWaypoints(
           waypoint.lng,
           "driving",
         );
-      } catch {
-        // OSRM failure — driving stays null
+      } catch (error) {
+        routeError = error instanceof Error ? error.message : "Route request failed";
       }
 
       return {
         ...waypoint,
         straightLineDistanceM,
         driving,
+        routeError,
       };
     }),
   );
 
   return { success: true, data: results };
+}
+
+/** The Worker refused and gave a reason, which the user should see as written. */
+class RefusedError extends Error {
+  constructor(message: string, readonly code: "PROFILE_INCOMPLETE" | "DATA_UNAVAILABLE") {
+    super(message);
+  }
 }
 
 async function fetchScoreFromWorker(
@@ -416,16 +426,17 @@ async function fetchScoreFromWorker(
 
       if (!response.ok) {
         const errorPayload = (await response.json().catch(() => ({}))) as { error?: string; code?: string };
-        if (errorPayload.code === "PROFILE_INCOMPLETE") {
-          throw new Error("PROFILE_INCOMPLETE");
+        if (errorPayload.error && (errorPayload.code === "PROFILE_INCOMPLETE" || errorPayload.code === "DATA_UNAVAILABLE")) {
+          throw new RefusedError(errorPayload.error, errorPayload.code);
         }
         throw new Error(`SCORE_FETCH_FAILED:${errorPayload.error ?? `HTTP ${response.status}`} (${url})`);
       }
 
       return (await response.json()) as ScoreResult;
     } catch (error) {
+      if (error instanceof RefusedError) throw error;
       const message = error instanceof Error ? error.message : "Unknown error";
-      if (message === "AUTH_EXPIRED" || message === "RATE_LIMITED" || message === "PROFILE_INCOMPLETE") {
+      if (message === "AUTH_EXPIRED" || message === "RATE_LIMITED") {
         throw error instanceof Error ? error : new Error(message);
       }
       const attemptError = `SCORE_FETCH_FAILED:${message} (${url})`;
@@ -442,6 +453,18 @@ async function fetchScoreFromWorker(
   throw lastError ?? new Error("SCORE_FETCH_FAILED:Unknown error");
 }
 
+/** Remembers the listing for comparisons and scores it with the weights learned from past picks. */
+async function applyTaste(id: string, address: string, result: ScoreResult): Promise<Personal | null> {
+  try {
+    const listing = toTasteListing(id, address, result);
+    if (!result.amenitiesStaleSince) await saveTasteListing(listing);
+    return personalScore(listing.features, (await loadTaste()).picks);
+  } catch (error) {
+    console.error("[taste] failed", error);
+    return { error: "Your personal score couldn't be worked out." };
+  }
+}
+
 async function handleScoreListing(payload: ListingData): Promise<ScoreResponse> {
   if (!Number.isFinite(payload.lat) || !Number.isFinite(payload.lng)) {
     return {
@@ -454,7 +477,7 @@ async function handleScoreListing(payload: ListingData): Promise<ScoreResponse> 
   const cacheKey = payload.mlsNumber ?? payload.address;
   const cached = await getCachedScore(cacheKey);
   if (cached) {
-    return { success: true, data: cached, cached: true };
+    return { success: true, data: cached, cached: true, personal: await applyTaste(cacheKey, payload.address, cached) };
   }
 
   const token = await getAuthToken();
@@ -464,9 +487,14 @@ async function handleScoreListing(payload: ListingData): Promise<ScoreResponse> 
 
   try {
     const result = await fetchScoreFromWorker(token, payload);
-    await setCachedScore(cacheKey, result);
-    return { success: true, data: result, cached: false };
+    if (!result.amenitiesStaleSince) {
+      await setCachedScore(cacheKey, result);
+    }
+    return { success: true, data: result, cached: false, personal: await applyTaste(cacheKey, payload.address, result) };
   } catch (error) {
+    if (error instanceof RefusedError) {
+      return { success: false, error: error.message, code: error.code };
+    }
     const message = error instanceof Error ? error.message : "UNKNOWN";
     if (message === "AUTH_EXPIRED") {
       await clearAuthToken();
@@ -475,11 +503,43 @@ async function handleScoreListing(payload: ListingData): Promise<ScoreResponse> 
     if (message === "RATE_LIMITED") {
       return { success: false, error: "Daily scoring limit reached", code: "RATE_LIMITED" };
     }
-    if (message === "PROFILE_INCOMPLETE") {
-      return { success: false, error: "Complete your profile to score listings", code: "PROFILE_INCOMPLETE" };
-    }
     return { success: false, error: `Unable to score listing: ${message}`, code: "NETWORK_ERROR" };
   }
+}
+
+async function handleSummarizeListing(listing: ListingData, score: ScoreResult): Promise<SummaryResponse> {
+  const token = await getAuthToken();
+  if (!token) return { success: false, error: "Sign in again to get a summary." };
+
+  const body = JSON.stringify({
+    address: listing.address,
+    description: listing.description,
+    propertyType: listing.propertyType,
+    scoreResponse: score,
+  });
+  for (const url of getWorkerCandidates("/summary")) {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body,
+      });
+    } catch (error) {
+      console.warn(`[summary] ${url} unreachable`, error);
+      continue;
+    }
+    if (!response.ok) return { success: false, error: await parseErrorMessage(response) };
+
+    const summary = (await response.json()) as Partial<ListingSummary>;
+    if (!Array.isArray(summary.strengths) || !Array.isArray(summary.weaknesses)) {
+      return { success: false, error: "The scoring service doesn't support summaries yet. Deploy the latest Worker." };
+    }
+    const data = { strengths: summary.strengths, weaknesses: summary.weaknesses };
+    await addSummaryToCachedScore(listing.mlsNumber ?? listing.address, data);
+    return { success: true, data };
+  }
+  return { success: false, error: "Couldn't reach the scoring service." };
 }
 
 export default defineBackground(() => {
@@ -520,6 +580,14 @@ export default defineBackground(() => {
 
     if (message.type === "FETCH_WAYPOINTS") {
       void handleFetchWaypoints(message.payload).then(sendResponse);
+      return true;
+    }
+
+    if (message.type === "SUMMARIZE_LISTING") {
+      void handleSummarizeListing(message.payload.listing, message.payload.score).then(sendResponse, (error: unknown) => {
+        console.error("[summary] failed", error);
+        sendResponse({ success: false, error: "The summary failed unexpectedly." });
+      });
       return true;
     }
 

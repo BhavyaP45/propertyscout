@@ -1,4 +1,4 @@
-import type { ScoreResult } from "../types/score";
+import type { ListingSummary, ScoreResult } from "../types/score";
 
 interface CachedScore {
   result: ScoreResult;
@@ -24,6 +24,14 @@ export async function setCachedScore(key: string, result: ScoreResult): Promise<
   await chrome.storage.local.set({
     [cacheKey]: { result, timestamp: Date.now() } satisfies CachedScore,
   });
+}
+
+/** Keeps the original timestamp, so asking for a summary does not extend the score's life. */
+export async function addSummaryToCachedScore(key: string, summary: ListingSummary): Promise<void> {
+  const cacheKey = `score:${key}`;
+  const cached = (await chrome.storage.local.get(cacheKey))[cacheKey] as CachedScore | undefined;
+  if (!cached) return;
+  await chrome.storage.local.set({ [cacheKey]: { ...cached, result: { ...cached.result, summary } } });
 }
 
 export async function clearScoreCache(): Promise<void> {
