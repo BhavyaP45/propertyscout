@@ -34,6 +34,8 @@ export type FactorCategory = (typeof FACTOR_CATEGORIES)[number];
 
 export type FactorImportance = "critical" | "high" | "medium" | "low";
 
+export type FactorDirection = "near" | "avoid";
+
 export interface OsmTag {
   key: string;
   value: string;
@@ -42,6 +44,8 @@ export interface OsmTag {
 export interface ProcessedFactor {
   category: FactorCategory;
   importance: FactorImportance;
+  /** Missing on profiles saved before this field existed; treat as "near". */
+  direction?: FactorDirection;
   notes: string;
   osm_tags: OsmTag[];
   search_radius_m: number;
@@ -50,5 +54,6 @@ export interface ProcessedFactor {
 export interface ClaudeProcessedFactor {
   category: FactorCategory;
   importance: FactorImportance;
+  direction: FactorDirection;
   notes: string;
 }

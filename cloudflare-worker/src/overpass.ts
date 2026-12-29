@@ -6,6 +6,7 @@ export interface OsmTag {
 export interface ProcessedFactor {
   category: string;
   importance: "critical" | "high" | "medium" | "low";
+  direction?: "near" | "avoid";
   notes: string;
   osm_tags: OsmTag[];
   search_radius_m: number;
@@ -22,10 +23,13 @@ export interface WorkerCategoryAmenityResult {
   category: string;
   label: string;
   importance: ProcessedFactor["importance"];
+  direction?: ProcessedFactor["direction"];
   searchRadiusM: number;
   status: "success" | "error";
   amenities: WorkerNearbyAmenity[];
   error?: string;
+  /** ISO date of the saved data, set only when live map servers failed and an expired cache entry was used. */
+  staleSince?: string;
 }
 
 interface OverpassElement {
@@ -38,6 +42,7 @@ interface OverpassElement {
 
 interface OverpassResponse {
   elements?: OverpassElement[];
+  remark?: string;
 }
 
 interface CachedAmenityResults {
@@ -424,9 +429,14 @@ export async function queryOverpass(
         continue;
       }
 
-      mirrorCooldowns.delete(endpoint);
       const payload = (await response.json()) as OverpassResponse;
-      return { elements: payload.elements ?? [], endpoint, attempts };
+      // Overpass answers 200 with partial results and a remark when it runs out of time or memory.
+      if (!Array.isArray(payload.elements) || payload.remark?.includes("error")) {
+        errors.push(`${endpoint}: incomplete answer${payload.remark ? ` (${payload.remark.slice(0, 120)})` : ""}`);
+        continue;
+      }
+      mirrorCooldowns.delete(endpoint);
+      return { elements: payload.elements, endpoint, attempts };
     } catch (error) {
       const message = error instanceof Error && error.name === "AbortError" ? "timeout" : "network error";
       mirrorCooldowns.set(endpoint, now() + MIRROR_COOLDOWN_MS);
@@ -445,6 +455,7 @@ function canonicalFactors(factors: ProcessedFactor[]): string {
       .map((factor) => ({
         category: factor.category,
         importance: factor.importance,
+        direction: factor.direction,
         radius: factor.search_radius_m,
         tags: factor.osm_tags
           .map((tag) => ({ key: tag.key.trim(), value: tag.value.trim() }))
@@ -468,6 +479,7 @@ function errorResult(factor: ProcessedFactor, error: string): WorkerCategoryAmen
     category: factor.category,
     label: categoryLabel(factor.category),
     importance: factor.importance,
+    direction: factor.direction,
     searchRadiusM: factor.search_radius_m,
     status: "error",
     amenities: [],
@@ -497,7 +509,12 @@ export async function fetchAmenitiesForFactors(
   }
 
   const cacheKey = options.cache ? await amenityCacheKey(listingLat, listingLng, validFactors) : null;
-  const cached = cacheKey ? await options.cache?.get<CachedAmenityResults>(cacheKey, "json") : null;
+  let cached: CachedAmenityResults | null | undefined = null;
+  try {
+    cached = cacheKey ? await options.cache?.get<CachedAmenityResults>(cacheKey, "json") : null;
+  } catch (error) {
+    console.error("[amenities] cache read failed, asking the map servers instead", error);
+  }
   if (cached && cached.freshUntil > Date.now()) {
     console.log(`[amenities] cache=hit factors=${validFactors.length} elapsed=${Date.now() - startedAt}ms`);
     return factors.map(
@@ -516,6 +533,7 @@ export async function fetchAmenitiesForFactors(
       category: factor.category,
       label: categoryLabel(factor.category),
       importance: factor.importance,
+      direction: factor.direction,
       searchRadiusM: factor.search_radius_m,
       status: "success" as const,
       amenities: classifyElementsForFactor(elements, listingLat, listingLng, factor),
@@ -526,7 +544,11 @@ export async function fetchAmenitiesForFactors(
         freshUntil: Date.now() + CACHE_FRESH_TTL_S * 1000,
         results,
       };
-      await options.cache.put(cacheKey, JSON.stringify(envelope), { expirationTtl: CACHE_STALE_TTL_S });
+      try {
+        await options.cache.put(cacheKey, JSON.stringify(envelope), { expirationTtl: CACHE_STALE_TTL_S });
+      } catch (error) {
+        console.error("[amenities] cache write failed, results are still used", error);
+      }
     }
     console.log(
       `[amenities] cache=miss factors=${validFactors.length} endpoint=${endpoint} attempts=${attempts} elements=${elements.length} elapsed=${Date.now() - startedAt}ms`,
@@ -539,12 +561,14 @@ export async function fetchAmenitiesForFactors(
   } catch (error) {
     const message = error instanceof Error ? error.message : "Overpass query failed";
     if (cached) {
+      const staleSince = new Date(cached.freshUntil - CACHE_FRESH_TTL_S * 1000).toISOString();
+      const stale = cached.results.map((result) => ({ ...result, staleSince }));
       console.warn(`[amenities] cache=stale-fallback factors=${validFactors.length} error="${message}"`);
       return factors.map(
         (factor) =>
           invalidByCategory.has(factor.category)
             ? errorResult(factor, invalidByCategory.get(factor.category) as string)
-            : cached.results.find((result) => result.category === factor.category) ??
+            : stale.find((result) => result.category === factor.category) ??
               errorResult(factor, "Cached category missing"),
       );
     }

@@ -21,6 +21,7 @@ export interface CategoryScoreDetail {
   category: string;
   label: string;
   importance: string;
+  direction?: "near" | "avoid";
   importanceWeight: number;
   searchRadiusM: number;
   expectedCount: number;
@@ -44,6 +45,6 @@ export interface ScoreResponse {
     score: number;
     categories: CategoryScoreDetail[];
   };
-  strengths: string[];
-  weaknesses: string[];
+  /** ISO date of the amenity data when live map servers failed and saved data was used. */
+  amenitiesStaleSince?: string;
 }

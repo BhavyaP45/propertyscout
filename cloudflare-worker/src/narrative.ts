@@ -1,7 +1,7 @@
 import type { ScoreResponse, WaypointScoreDetail, CategoryScoreDetail } from "./types";
 
 const MAX_DESCRIPTION_WORDS = 500;
-const CLAUDE_MODEL = "claude-sonnet-4-20250514";
+const CLAUDE_MODEL = "claude-sonnet-4-6";
 const NARRATIVE_TIMEOUT_MS = 8_000;
 
 export interface NarrativeInput {
@@ -9,6 +9,26 @@ export interface NarrativeInput {
   description: string | null;
   propertyType: string | null;
   scoreResponse: ScoreResponse;
+}
+
+/** The request comes from the browser, so check everything the prompt uses. */
+export function isNarrativeInput(value: unknown): value is NarrativeInput {
+  const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object";
+  const text = (x: unknown) => typeof x === "string";
+  const number = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+  const orNull = (check: (x: unknown) => boolean) => (x: unknown) => x === null || check(x);
+  if (!object(value) || !text(value.address) || !orNull(text)(value.description) || !orNull(text)(value.propertyType)) return false;
+  const score = value.scoreResponse;
+  if (!object(score) || !number(score.score)) return false;
+  const { waypointProximity: commute, amenities } = score;
+  return (
+    object(commute) && number(commute.score) && Array.isArray(commute.waypoints) &&
+    commute.waypoints.every((w) => object(w) && text(w.label) && text(w.placeType) && number(w.priority) && number(w.commuteScore) &&
+      orNull(number)(w.drivingDurationS) && orNull(number)(w.drivingDistanceM)) &&
+    object(amenities) && number(amenities.score) && Array.isArray(amenities.categories) &&
+    amenities.categories.every((c) => object(c) && text(c.label) && text(c.importance) && number(c.categoryScore) && number(c.foundCount) &&
+      number(c.expectedCount) && number(c.searchRadiusM) && Array.isArray(c.topAmenities) && c.topAmenities.every((a) => object(a) && text(a.name)))
+  );
 }
 
 export interface NarrativeResult {
@@ -50,6 +70,9 @@ function formatAmenityData(categories: CategoryScoreDetail[]): string {
         return `- ${cat.label} (${cat.importance}): data unavailable`;
       }
       const topNames = cat.topAmenities.map((a) => a.name).join(", ");
+      if (cat.direction === "avoid") {
+        return `- ${cat.label} (${cat.importance}, user wants to live AWAY from these): ${cat.foundCount} found within ${(cat.searchRadiusM / 1000).toFixed(1)} km, score ${(cat.categoryScore * 100).toFixed(0)}% (higher means fewer nearby)${topNames ? ` [${topNames}]` : ""}`;
+      }
       return `- ${cat.label} (${cat.importance}): ${cat.foundCount} found / ${cat.expectedCount} expected within ${(cat.searchRadiusM / 1000).toFixed(1)} km, score ${(cat.categoryScore * 100).toFixed(0)}%${topNames ? ` [${topNames}]` : ""}`;
     })
     .join("\n");
@@ -114,73 +137,41 @@ Rules:
   return prompt;
 }
 
-const FALLBACK: NarrativeResult = {
-  strengths: [],
-  weaknesses: [],
-};
-
+/** Throws when Claude cannot be reached or answers in the wrong shape, so the caller can say so. */
 export async function generateNarrative(
   apiKey: string,
   input: NarrativeInput,
 ): Promise<NarrativeResult> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), NARRATIVE_TIMEOUT_MS);
-  try {
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        model: CLAUDE_MODEL,
-        max_tokens: 1024,
-        messages: [
-          {
-            role: "user",
-            content: buildPrompt(input),
-          },
-        ],
-      }),
-      signal: controller.signal,
-    });
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      model: CLAUDE_MODEL,
+      max_tokens: 1024,
+      messages: [{ role: "user", content: buildPrompt(input) }],
+    }),
+    signal: AbortSignal.timeout(NARRATIVE_TIMEOUT_MS),
+  });
 
-    if (!response.ok) {
-      const errBody = await response.text().catch(() => "");
-      console.error(`[narrative] Claude API HTTP ${response.status}: ${errBody}`);
-      return FALLBACK;
-    }
-
-    const body = (await response.json()) as {
-      content?: Array<{ type: string; text?: string }>;
-    };
-
-    const textBlock = body.content?.find((block) => block.type === "text");
-    if (!textBlock?.text) {
-      console.warn("[narrative] No text block in Claude response");
-      return FALLBACK;
-    }
-
-    const parsed = JSON.parse(textBlock.text) as Record<string, unknown>;
-
-    const strengths = Array.isArray(parsed.strengths)
-      ? (parsed.strengths as unknown[]).filter((s): s is string => typeof s === "string").slice(0, 5)
-      : [];
-    const weaknesses = Array.isArray(parsed.weaknesses)
-      ? (parsed.weaknesses as unknown[]).filter((s): s is string => typeof s === "string").slice(0, 5)
-      : [];
-    return { strengths, weaknesses };
-  } catch (error) {
-    const message =
-      error instanceof Error && error.name === "AbortError"
-        ? `timed out after ${NARRATIVE_TIMEOUT_MS}ms`
-        : error instanceof Error
-          ? error.message
-          : "Unknown error";
-    console.error(`[narrative] Claude API error: ${message}`);
-    return FALLBACK;
-  } finally {
-    clearTimeout(timeoutId);
+  if (!response.ok) {
+    throw new Error(`Claude API HTTP ${response.status}: ${(await response.text()).slice(0, 240)}`);
   }
+
+  const body = (await response.json()) as { content?: Array<{ type: string; text?: string }> };
+  const text = body.content?.find((block) => block.type === "text")?.text;
+  if (!text) throw new Error("Claude response has no text");
+
+  const parsed = JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, "")) as Record<string, unknown>;
+  const list = (key: "strengths" | "weaknesses"): string[] => {
+    const value = parsed[key];
+    if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
+      throw new Error(`Claude response has invalid ${key}`);
+    }
+    return value.slice(0, 5);
+  };
+  return { strengths: list("strengths"), weaknesses: list("weaknesses") };
 }

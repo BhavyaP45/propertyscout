@@ -47,6 +47,12 @@ export const EXPECTED_COUNTS: Record<string, number> = {
   community_centre: 1,
 };
 
+function lookup(table: Record<string, number>, key: string, what: string): number {
+  const value = table[key];
+  if (value === undefined) throw new Error(`Unknown ${what}: ${key}`);
+  return value;
+}
+
 export function commuteScore(durationS: number): number {
   const durationMin = durationS / 60;
   if (durationMin <= 15) {
@@ -82,10 +88,13 @@ export function calculateWaypointProximityScore(waypoints: WaypointWithRoute[]):
   const details: WaypointScoreDetail[] = [];
 
   for (const wp of waypoints) {
-    const multiplier = PLACE_TYPE_MULTIPLIER[wp.placeType] ?? 0.8;
+    const multiplier = lookup(PLACE_TYPE_MULTIPLIER, wp.placeType, "place type");
     const effectiveWeight = wp.priority * multiplier;
 
     if (wp.drivingDurationS === null) {
+      // Count unreachable waypoints as 0 in the weighted average (not excluded).
+      // This ensures the score is stable regardless of OSRM availability.
+      totalWeight += effectiveWeight;
       details.push({
         label: wp.label,
         placeType: wp.placeType,
@@ -138,6 +147,7 @@ export interface AmenityResultForScoring {
   category: string;
   label: string;
   importance: string;
+  direction?: "near" | "avoid";
   searchRadiusM: number;
   status: "success" | "error";
   amenities: Array<{ name: string; straightLineDistanceM: number }>;
@@ -157,14 +167,18 @@ export function calculateAmenityScore(factors: AmenityResultForScoring[]): {
   const details: CategoryScoreDetail[] = [];
 
   for (const factor of factors) {
-    const importanceWeight = IMPORTANCE_WEIGHTS[factor.importance] ?? 0.2;
-    const expectedCount = EXPECTED_COUNTS[factor.category] ?? 1;
+    const importanceWeight = lookup(IMPORTANCE_WEIGHTS, factor.importance, "importance");
+    const expectedCount = lookup(EXPECTED_COUNTS, factor.category, "category");
 
     if (factor.status === "error") {
+      // Count errored categories as 0 in the weighted average (not excluded).
+      // This ensures the score is deterministic regardless of Overpass mirror availability.
+      totalWeight += importanceWeight;
       details.push({
         category: factor.category,
         label: factor.label,
         importance: factor.importance,
+        direction: factor.direction,
         importanceWeight,
         searchRadiusM: factor.searchRadiusM,
         expectedCount,
@@ -177,7 +191,8 @@ export function calculateAmenityScore(factors: AmenityResultForScoring[]): {
       continue;
     }
 
-    const catScore = amenityCategoryScore(factor.amenities, factor.searchRadiusM, expectedCount);
+    const proximityScore = amenityCategoryScore(factor.amenities, factor.searchRadiusM, expectedCount);
+    const catScore = factor.direction === "avoid" ? 1 - proximityScore : proximityScore;
     weightedSum += catScore * importanceWeight;
     totalWeight += importanceWeight;
 
@@ -190,6 +205,7 @@ export function calculateAmenityScore(factors: AmenityResultForScoring[]): {
       category: factor.category,
       label: factor.label,
       importance: factor.importance,
+      direction: factor.direction,
       importanceWeight,
       searchRadiusM: factor.searchRadiusM,
       expectedCount,
@@ -219,7 +235,5 @@ export function calculateTotalScore(
       score: amenityResult.score,
       categories: amenityResult.categories,
     },
-    strengths: [],
-    weaknesses: [],
   };
 }

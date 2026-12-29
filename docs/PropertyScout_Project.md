@@ -8,7 +8,7 @@ Last updated: May 21, 2026
 
 PropertyScout scores realtor.ca listings against a user's personalised lifestyle profile. A Chrome extension overlays a floating sidebar on listing pages showing a 0–100 compatibility score, AI-generated strengths/weaknesses, commute times to saved waypoints, and nearby amenity counts. All computation happens server-side through a Cloudflare Worker.
 
-A Next.js web app handles authentication, onboarding (waypoints + lifestyle preferences), Claude-based preference processing, and a user dashboard. The Cloudflare Worker validates auth, queries Overpass for amenities, queries OSRM for commute times, computes a deterministic score, and calls Claude for narrative generation.
+A Next.js web app handles authentication, onboarding (waypoints + lifestyle preferences), Claude-based preference processing, and a user dashboard. The Cloudflare Worker validates auth, queries Overpass for amenities, queries OSRM for commute times, computes a deterministic score, and calls Claude for a written summary when the user asks for one.
 
 ---
 
@@ -397,7 +397,9 @@ The full list is in `CATEGORY_CONFIG`. To add a new category, update both `FACTO
 
 **`GET /waypoints`** — Returns the authenticated user's waypoints.
 
-**`POST /score`** — Full scoring pipeline. Authenticates JWT, fetches profile + waypoints from Supabase, geocodes address if lat/lng missing, queries Overpass for amenities (reuses same logic as `/amenities-overpass`), queries OSRM for driving routes to each waypoint, computes deterministic 0–100 score, calls Claude for narrative strengths/weaknesses.
+**`POST /score`** — Full scoring pipeline. Authenticates JWT, fetches profile + waypoints from Supabase, geocodes address if lat/lng missing, queries Overpass for amenities (reuses same logic as `/amenities-overpass`), queries OSRM for driving routes to each waypoint, computes deterministic 0–100 score. Returns 503 `DATA_UNAVAILABLE` naming any input that could not be loaded, instead of scoring without it.
+
+**`POST /summary`** — Calls Claude for strengths/weaknesses. Only runs when the user clicks "Write AI summary".
 
 ### Overpass Transport
 

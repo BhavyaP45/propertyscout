@@ -113,6 +113,17 @@ describe("mirror failover", () => {
   });
 });
 
+describe("partial answers", () => {
+  it("does not accept a 200 answer that Overpass marks as cut short", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ elements: [], remark: "runtime error: Query timed out in \"query\"" }))
+      .mockResolvedValueOnce(jsonResponse([{ id: 1 }]));
+    const result = await queryOverpass("query", { endpoints: ["https://partial.test", "https://whole.test"], fetchImpl });
+    expect(result.endpoint).toBe("https://whole.test");
+  });
+});
+
 describe("amenity caching", () => {
   it("serves repeated lookups from KV", async () => {
     const { cache } = createCache();
@@ -159,7 +170,7 @@ describe("amenity caching", () => {
       fetchImpl,
     });
 
-    expect(stale).toEqual(first);
+    expect(stale).toEqual(first.map((result) => ({ ...result, staleSince: "2026-01-01T00:00:00.000Z" })));
     expect(stale[0]?.status).toBe("success");
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
@@ -174,6 +185,43 @@ describe("amenity caching", () => {
 
     expect(results).toHaveLength(2);
     expect(results.every((result) => result.status === "error")).toBe(true);
+  });
+});
+
+describe("avoid preferences", () => {
+  const bars = (direction: "near" | "avoid" | undefined, distances: number[]) =>
+    calculateAmenityScore([
+      {
+        category: "pub_bar",
+        label: "Pub Bar",
+        importance: "high",
+        direction,
+        searchRadiusM: 1_000,
+        status: "success",
+        amenities: distances.map((straightLineDistanceM) => ({ name: "Bar", straightLineDistanceM })),
+      },
+    ]).score;
+
+  it("rewards distance from places the user wants to avoid", () => {
+    expect(bars("avoid", [])).toBe(50);
+    expect(bars("avoid", [0, 0])).toBe(0);
+    expect(bars("avoid", [900])).toBeGreaterThan(bars("avoid", [100]));
+  });
+
+  it("treats profiles saved without a direction as near", () => {
+    expect(bars(undefined, [100, 200])).toBe(bars("near", [100, 200]));
+  });
+
+  it("does not serve a cached near result after the user switches to avoid", async () => {
+    const { cache } = createCache();
+    const options = {
+      cache,
+      endpoints: ["https://direction-cache.test"],
+      fetchImpl: vi.fn<typeof fetch>().mockImplementation(async () => jsonResponse()),
+    };
+    await fetchAmenitiesForFactors(50.875, -113.966, [PARK_FACTOR], options);
+    const [result] = await fetchAmenitiesForFactors(50.875, -113.966, [{ ...PARK_FACTOR, direction: "avoid" }], options);
+    expect(result?.direction).toBe("avoid");
   });
 });
 

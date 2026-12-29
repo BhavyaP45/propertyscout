@@ -6,7 +6,6 @@ import { PreferencesSummary } from "@/components/dashboard/preferences-summary";
 import { WaypointSummary } from "@/components/dashboard/waypoint-summary";
 import type { Waypoint } from "@/components/map/types";
 import { Card } from "@/components/ui/card";
-import { Wordmark } from "@/components/ui/wordmark";
 import { createClient, getUser } from "@/lib/supabase/server";
 
 export default async function DashboardPage({
@@ -91,7 +90,11 @@ export default async function DashboardPage({
             Open map editor
           </Link>
         </div>
-        <WaypointSummary initialWaypoints={userWaypoints} />
+        {waypointsError ? (
+          <p className="text-sm text-rose-600">Your waypoints couldn&apos;t be loaded. Refresh to try again.</p>
+        ) : (
+          <WaypointSummary initialWaypoints={userWaypoints} />
+        )}
       </Card>
 
       <Card className="space-y-3">

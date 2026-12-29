@@ -2,12 +2,14 @@ const OSRM_BASE = "https://router.project-osrm.org";
 const OSRM_TIMEOUT_MS = 10_000;
 
 interface OsrmRouteResponse {
+  code?: string;
   routes?: Array<{
     distance: number;
     duration: number;
   }>;
 }
 
+/** Returns null only when OSRM says no road connects the two points. Any failure throws. */
 export async function fetchDrivingRoute(
   fromLat: number,
   fromLng: number,
@@ -15,30 +17,21 @@ export async function fetchDrivingRoute(
   toLng: number,
 ): Promise<{ distanceM: number; durationS: number } | null> {
   const url = `${OSRM_BASE}/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=false`;
+  const response = await fetch(url, {
+    headers: { "User-Agent": "PropertyScout/1.0" },
+    signal: AbortSignal.timeout(OSRM_TIMEOUT_MS),
+  });
 
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), OSRM_TIMEOUT_MS);
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        headers: { "User-Agent": "PropertyScout/1.0" },
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeoutId);
-    }
-
-    if (!response.ok) return null;
-
-    const data = (await response.json()) as OsrmRouteResponse;
-    const route = data.routes?.[0];
-    if (!route || !Number.isFinite(route.distance) || !Number.isFinite(route.duration)) {
-      return null;
-    }
-
-    return { distanceM: route.distance, durationS: route.duration };
-  } catch {
-    return null;
+  if (!response.ok && response.status !== 400) {
+    throw new Error(`OSRM HTTP ${response.status}`);
   }
+
+  const data = (await response.json()) as OsrmRouteResponse;
+  if (data.code === "NoRoute") return null;
+
+  const route = data.routes?.[0];
+  if (!route || !Number.isFinite(route.distance) || !Number.isFinite(route.duration)) {
+    throw new Error(`OSRM returned no usable route (${data.code ?? "no code"})`);
+  }
+  return { distanceM: route.distance, durationS: route.duration };
 }

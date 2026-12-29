@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { useForm } from "react-hook-form";
 import { apiClient } from "@/lib/api/client";
+import { clearExtensionScoreCache } from "@/lib/extension-bridge";
 import { preferencesSchema } from "@/lib/validations/preferences.schema";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,8 @@ export function PreferencesForm({
 
   const mutation = useMutation({
     mutationFn: async (payload: FormValues) => apiClient.updatePreferences(payload),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await clearExtensionScoreCache();
       router.push("/dashboard");
       router.refresh();
     },

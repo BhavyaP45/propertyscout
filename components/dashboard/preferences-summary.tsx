@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { clearExtensionScoreCache } from "@/lib/extension-bridge";
 import { Button } from "@/components/ui/button";
 import { SuggestionChips } from "@/components/onboarding/suggestion-chips";
 
@@ -22,7 +23,10 @@ export function PreferencesSummary({ rawPreferenceText, preferenceTags }: Props)
         raw_preference_text: text,
         preference_tags: selectedTags,
       }),
-    onSuccess: () => setEditing(false),
+    onSuccess: async () => {
+      await clearExtensionScoreCache();
+      setEditing(false);
+    },
   });
 
   const toggleTag = useCallback((tag: string) => {
