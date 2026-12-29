@@ -29,7 +29,7 @@ export interface Fit {
   formulaBelief: number;
 }
 
-/** Chosen on simulated tuning users only; see benchmarks/ranker-sim.mjs. */
+/** Chosen on simulated tuning users only, kept separate from the simulated test users. */
 export const RANKER_SETTINGS: RankerSettings = { scale: 10, holds: [0.03, 0.1, 0.3, 1, Infinity] };
 
 /** Every factor is "more is better" (avoid is already flipped), so weights stay above zero. */

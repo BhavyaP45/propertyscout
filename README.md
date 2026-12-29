@@ -1,6 +1,6 @@
 # propertyscout
 
-A Chrome extension that scores realtor.ca listings against your personal lifestyle profile — commute times, nearby amenities, and an AI-generated breakdown — all in a floating sidebar while you browse.
+A Chrome extension that scores realtor.ca and Zillow listings against your personal lifestyle profile — commute times and nearby amenities, with an optional AI summary — all in a floating sidebar while you browse.
 
 > **Status:** Actively in development. Core scoring pipeline is complete. Working toward a beta release.
 
@@ -14,6 +14,19 @@ A Chrome extension that scores realtor.ca listings against your personal lifesty
 
 ---
 
+## Results
+
+| What | Result | Compared with | Tested on |
+|---|---|---|---|
+| Turning free-text preferences into 29 structured categories with Claude | **99% F1** | 84% for keyword rules | 30 written test descriptions |
+| Reading a listing's address and location by merging page sources | **12 of 12 pages** | 6 of 12 for the best single source | Saved realtor.ca and Zillow pages, not used during development |
+| Predicting which of two homes a buyer prefers, after 40 picks | **77%** | 71% for the fixed formula | 200 simulated buyers with unusual tastes |
+| Map queries for a 7-category search | **1** | 7, one per category | Counted in the code |
+
+These are offline tests, not usage data. The descriptions were AI-written, and the F1 score is from just before the output format was made stricter. The ranking gain depends on the buyer: it averages about 2 points across all four simulated types, and buyers who already match the formula do very slightly worse (0.3 points).
+
+---
+
 ## The Problem
 
 Finding housing as a uni student isn't just about price and square footage. It's whether the place is actually close to campus *and* a grocery store *and* transit — all at once. Every data point you need exists somewhere. Nobody's connected them into one place, on the listing page, while you're looking.
@@ -22,10 +35,10 @@ Finding housing as a uni student isn't just about price and square footage. It's
 
 ## How It Works
 
-You sign in on the web app, drop waypoints on a map (campus, work, wherever you need to be), and describe your lifestyle in plain text. PropertyScout processes your preferences into structured factors, then whenever you browse realtor.ca, the extension scores each listing 0–100 against your profile with a full breakdown of why.
+You sign in on the web app, drop waypoints on a map (campus, work, wherever you need to be), and describe your lifestyle in plain text. PropertyScout processes your preferences into structured factors, then whenever you open a listing, the extension scores each listing 0–100 against your profile with a full breakdown of why.
 
 ```
-realtor.ca listing page
+listing page
         │
         ▼
   Chrome Extension          extracts listing data from DOM
@@ -36,7 +49,7 @@ realtor.ca listing page
   (TypeScript)              queries Overpass API for nearby amenities
                             queries OSRM for commute times to waypoints
                             computes deterministic 0–100 score
-                            calls Claude API for narrative generation
+                            calls Claude API for a summary, on request
         │
         ▼
   Next.js Web App           onboarding, waypoints, preferences, dashboard
@@ -48,7 +61,7 @@ realtor.ca listing page
 
 ### Scoring
 
-The score is fully deterministic — same listing + same profile = same number every time. Claude writes the explanation, not the score.
+The score is fully deterministic — same listing + same profile = same number every time. Claude can write a summary, but never the score.
 
 ```
 Score (0–100)
@@ -65,6 +78,14 @@ Score (0–100)
         Weighted by importance (critical / high / medium / low)
         Distance-weighted counts across 29 OSM categories
 ```
+
+### Learning your taste
+
+The formula uses the same weights for everyone. In the extension popup you can compare homes two at a time, and a small Bayesian model learns which factors matter most to you.
+
+- It starts from the formula's weights and only moves away as your picks give it reason to.
+- Two of every three questions are the pair it expects to learn the most from. The third is random, so the model can be graded fairly.
+- After 20 picks, it shows a personal score. Everything runs and stays in your browser.
 
 ---
 
@@ -95,15 +116,17 @@ Score (0–100)
 
 **All secrets server-side** — the extension bundle contains only the Worker URL, UI code, and DOM extraction logic. All API keys live in Cloudflare Worker environment variables.
 
-**Deterministic scoring, AI narrative** — the 0–100 score is computed by a formula. Claude is called after scoring to generate the strengths/weaknesses explanation. Claude does not influence the number.
+**Deterministic scoring, AI narrative** — the 0–100 score is computed by a formula. Claude writes a strengths/weaknesses summary only when you press the button. Claude does not influence the number.
 
 **Preference processing at save-time** — Claude converts the user's plain-text lifestyle description into structured OSM-aligned factors once, when they save their preferences. The Worker uses those pre-processed factors at score-time, not raw text.
 
-**Listing data extraction** — `RealtorListingExtractor` merges data from four sources in priority order: detail page DOM, inline scripts, JSON-LD, and search result card selectors. Falls back to Nominatim/Photon geocoding if coordinates aren't available in the page.
+**Listing data extraction** — the extractors look in up to four places: detail page DOM, inline scripts, JSON-LD, and search result cards. On realtor.ca the address is on the visible page and the coordinates are in a script, so neither is enough alone. Zillow keeps old data when you move between listings, so only data whose URL matches the open page is trusted. If coordinates are missing, the address is looked up with Nominatim/Photon.
 
 **Score caching** — results are cached for 24h in `chrome.storage.local` keyed by MLS number, so revisiting a listing is instant.
 
-**Overpass transport** — mirrors are tried sequentially with compliant headers. On 406/403 the next mirror is tried immediately. On all-mirrors-failed, the category returns a graceful error rather than failing the whole score.
+**Overpass transport** — all categories go in one query, with failover across four public servers and a cache for outages.
+
+**No silent failures** — if commute or amenity data can't be loaded, the extension says what failed instead of showing a score built on missing data.
 
 ---
 
